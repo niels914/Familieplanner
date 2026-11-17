@@ -14,9 +14,10 @@
  */
 
 import { spawn } from 'node:child_process';
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
+import { launchChromium } from '../scripts/browser.mjs';
 
 const PORT = Number(process.env.E2E_PORT ?? 4180);
 const B = `http://localhost:${PORT}`;
@@ -26,27 +27,6 @@ const ROOT = new URL('..', import.meta.url).pathname;
 if (!existsSync(join(ROOT, 'dist/index.html'))) {
   console.error('Er is nog geen build. Draai eerst: npm run build');
   process.exit(1);
-}
-
-let chromium;
-try {
-  ({ chromium } = await import('playwright'));
-} catch {
-  const global = process.env.NODE_PATH?.split(':').find((p) => existsSync(join(p, 'playwright')));
-  if (!global) {
-    console.error('Playwright ontbreekt. Installeer met: npm i -g playwright');
-    process.exit(1);
-  }
-  ({ chromium } = await import(join(global, 'playwright', 'index.mjs')));
-}
-
-function browserPad() {
-  if (process.env.CHROMIUM_PATH) return process.env.CHROMIUM_PATH;
-  const root = process.env.PLAYWRIGHT_BROWSERS_PATH;
-  if (!root || !existsSync(root)) return undefined;
-  const map = readdirSync(root).find((d) => d.startsWith('chromium-'));
-  const pad = map && join(root, map, 'chrome-linux', 'chrome');
-  return pad && existsSync(pad) ? pad : undefined;
 }
 
 const server = spawn('node', ['tests/mock-server.mjs'], { cwd: ROOT, env: { ...process.env, PORT: String(PORT), NIELS_WERK_ICS_URL: 'https://werk.example.invalid/agenda.ics' }, stdio: 'ignore' });
@@ -66,7 +46,7 @@ for (let i = 0; i < 50; i++) {
   }
 }
 
-const browser = await chromium.launch({ executablePath: browserPad() });
+const browser = await launchChromium();
 
 // -------------------------------------------------------------------- hulpjes
 let fouten = 0;
@@ -185,6 +165,12 @@ const vakje = async (loc) => {
   return { y: r.y + r.height / 2, links: r.x + 30, rechts: r.x + r.width - 30 };
 };
 const wachtOpMelding = (p) => p.locator('.toast').waitFor({ state: 'hidden', timeout: 12000 }).catch(() => {});
+/** Tik op "Ongedaan maken" zodra de melding stilstaat; tijdens het inschuiven mist een tik soms. */
+async function ongedaan(p) {
+  await p.locator('.toast__undo').waitFor();
+  await rust(p, 300);
+  await p.locator('.toast__undo').tap();
+}
 
 // ============================================================================
 await sectie('Past op een telefoon: geen scherm wordt breder dan het toestel', async () => {
@@ -279,7 +265,7 @@ await sectie('Verwijderen met ongedaan maken', async () => {
   await rust(p);
   await p.getByRole('button', { name: 'Verwijderen', exact: true }).tap();
   ok('item: meteen weg, zonder bevestigingsvenster', await tot(p, (d) => !d.events.some((e) => e.title === 'Knuffeldag')));
-  await p.getByRole('button', { name: 'Ongedaan maken' }).tap();
+  await ongedaan(p);
   const terug = await tot(p, (d) => d.events.some((e) => e.title === 'Knuffeldag'));
   ok('item: ongedaan maken zet het terug, met meeneem-lijstje', terug && (await data(p)).events.find((e) => e.title === 'Knuffeldag').bring.length === 1);
   await wachtOpMelding(p);
@@ -297,7 +283,7 @@ await sectie('Verwijderen met ongedaan maken', async () => {
   await rust(p, 250);
   await p.getByRole('button', { name: 'Deze en volgende' }).tap();
   ok('reeks: deze en volgende weg', await tot(p, (d) => d.events.filter((e) => e.title === 'Zwemles').length === 1));
-  await p.getByRole('button', { name: 'Ongedaan maken' }).tap();
+  await ongedaan(p);
   const na = await tot(p, (d) => d.events.filter((e) => e.title === 'Zwemles').length === voor.length);
   const reeksen = new Set((await data(p)).events.filter((e) => e.title === 'Zwemles').map((e) => e.series?.id));
   ok('reeks: alles terug, nog steeds één reeks', na && reeksen.size === 1 && [...reeksen][0]);
@@ -311,7 +297,7 @@ await sectie('Verwijderen met ongedaan maken', async () => {
   await rust(p);
   await p.getByRole('button', { name: 'Verwijderen', exact: true }).tap();
   ok('taak: weg', await tot(p, (d) => !d.tasks.some((t) => t.title === 'Tandarts afspreken')));
-  await p.getByRole('button', { name: 'Ongedaan maken' }).tap();
+  await ongedaan(p);
   ok('taak: terug', await tot(p, (d) => d.tasks.some((t) => t.title === 'Tandarts afspreken')));
   await wachtOpMelding(p);
 
@@ -322,7 +308,7 @@ await sectie('Verwijderen met ongedaan maken', async () => {
   await rust(p);
   await p.getByRole('button', { name: 'Verwijderen', exact: true }).tap();
   ok('contact: weg', await tot(p, (d) => !d.contacts.some((c) => c.name === 'Sem Bakker')));
-  await p.getByRole('button', { name: 'Ongedaan maken' }).tap();
+  await ongedaan(p);
   const sem = await tot(p, (d) => d.contacts.some((c) => c.name === 'Sem Bakker'));
   ok('contact: terug, met de ouders', sem && (await data(p)).contacts.find((c) => c.name === 'Sem Bakker').parents.length === 1);
   await context.close();
@@ -340,13 +326,13 @@ await sectie('Vegen op taken en boodschappen', async () => {
   v = await vakje(p.locator('.swipe', { hasText: 'Aanmelden ouderavond' }));
   await veeg(cdp, v.links, v.y, v.links + 200);
   ok('naar rechts: taak klaar', await tot(p, (d) => d.tasks.find((t) => t.title === 'Aanmelden ouderavond')?.done));
-  await p.getByRole('button', { name: 'Ongedaan maken' }).tap();
+  await ongedaan(p);
   ok('en weer open met ongedaan maken', await tot(p, (d) => !d.tasks.find((t) => t.title === 'Aanmelden ouderavond').done));
   await wachtOpMelding(p);
   v = await vakje(p.locator('.swipe', { hasText: 'Tandarts afspreken' }));
   await veeg(cdp, v.rechts, v.y, v.rechts - 210);
   ok('naar links: taak weg', await tot(p, (d) => !d.tasks.some((t) => t.title === 'Tandarts afspreken')));
-  await p.getByRole('button', { name: 'Ongedaan maken' }).tap();
+  await ongedaan(p);
   ok('en terug met ongedaan maken', await tot(p, (d) => d.tasks.some((t) => t.title === 'Tandarts afspreken')));
   await wachtOpMelding(p);
 
@@ -626,6 +612,12 @@ await sectie('Werkagenda: instellingen', async () => {
   await p.locator('#werk-reis').selectOption('60');
   const bewaard = await tot(p, (d) => d.settings.werk?.travelMin === 60 && d.settings.werk?.earlyBefore === '08:00');
   ok('een andere reistijd wordt bewaard, met de rest erbij', bewaard);
+
+  // Wat de server zelf bijhoudt, kan de app niet overschrijven.
+  await p.request.post(`${B}/api/settings`, { data: { readUsage: { date: '2000-01-01', count: 0 }, lastReminderDate: '2000-01-01', reminderHour: 20 } });
+  const na = (await data(p)).settings;
+  ok('instellingen: alleen wat je in de app instelt wordt bewaard', na.reminderHour === 20 && na.readUsage?.date !== '2000-01-01' && na.lastReminderDate !== '2000-01-01');
+  await p.request.post(`${B}/api/settings`, { data: { reminderHour: 19 } });
   await context.close();
 });
 

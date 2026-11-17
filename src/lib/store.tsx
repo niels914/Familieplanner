@@ -30,8 +30,8 @@ import { restoreItems, saveEvent, saveReceipt as saveReceiptRule, saveTask } fro
 import { todayInNl } from '../../shared/dates';
 import { alertsFor } from '../../shared/warranty';
 import { bumpOften, type Often } from '../../shared/shopping';
-import { api, isOffline, setUnauthorizedHandler } from './api';
-import { clearCache, readCache, writeCache } from './cache';
+import { api, isOffline } from './api';
+import { readCache, writeCache } from './cache';
 
 export interface DataResponse extends AppData {
   push: { configured: boolean; publicKey: string };
@@ -119,13 +119,8 @@ const now = () => new Date().toISOString();
 /** Hetzelfde bewaren als op de server (shared/rules.ts), zodat wat je ziet klopt met wat daar komt. */
 const ctx = () => ({ now: now(), newId: uuid });
 
-export function StoreProvider({
-  children,
-  onSessionLost,
-}: {
-  children: ReactNode;
-  onSessionLost: () => void;
-}) {
+/** Een verlopen sessie (401) handelt App af via `setUnauthorizedHandler`. */
+export function StoreProvider({ children }: { children: ReactNode }) {
   // Is er van een eerder bezoek een stand bewaard, dan staat die er meteen,
   // en haalt de app daarna op de achtergrond de nieuwste op.
   const cached = useMemo(() => readCache<DataResponse>(), []);
@@ -142,11 +137,6 @@ export function StoreProvider({
   /** Hoeveel wijzigingen per onderdeel nog onderweg zijn naar de server. */
   const inFlight = useRef<Record<string, number>>({});
   const lastLoad = useRef(0);
-
-  useEffect(() => setUnauthorizedHandler(() => {
-    clearCache();
-    onSessionLost();
-  }), [onSessionLost]);
 
   // Een fout verdwijnt vanzelf; anders blijft hij hangen tot de volgende wijziging.
   useEffect(() => {

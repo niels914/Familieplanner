@@ -15,20 +15,15 @@ import { prepareFile, type PreparedFile } from '../lib/image';
 import { readInput } from '../lib/lezen';
 import { shortDate } from '../lib/regelen';
 import { useStore } from '../lib/store';
+import { OWNER_CHIPS } from '../lib/chips';
 import { Avatar } from './Avatar';
-import { ChipPicker, type ChipOption } from './ChipPicker';
+import { ChipPicker } from './ChipPicker';
 import { EventForm } from './EventForm';
 import { Icon } from './Icon';
 import { Modal } from './Modal';
 import { ReceiptSheet } from './ReceiptSheet';
 
 const MAX_PHOTOS = 3;
-
-const OWNERS: ChipOption<TaskOwner>[] = [
-  { value: 'niels', label: 'Niels', modifier: 'ouder', avatar: 'niels' },
-  { value: 'irene', label: 'Irene', modifier: 'ouder', avatar: 'irene' },
-  { value: 'samen', label: 'Samen afstemmen' },
-];
 
 /** Een voorstel als concept-item voor het formulier. Zonder id, dus het wordt nieuw. */
 function eventDraft(p: EventProposal): Partial<CalendarEvent> {
@@ -325,7 +320,7 @@ function ProposalCard({
             </div>
             {p.note && <div className="small muted">{p.note}</div>}
           </div>
-          {!done && <ChipPicker label="Wie moet het doen" value={owner} options={OWNERS} onChange={onOwner} />}
+          {!done && <ChipPicker label="Wie moet het doen" value={owner} options={OWNER_CHIPS} onChange={onOwner} />}
         </>
       )}
 

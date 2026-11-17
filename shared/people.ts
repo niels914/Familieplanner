@@ -4,11 +4,9 @@
  * in `others`. "Gezin" is iedereen en gaat dus nooit samen met anderen.
  */
 
-import { PERSON_LABEL, type CalendarEvent, type PersonId } from './types';
+import { PERSONS, PERSON_LABEL, type CalendarEvent, type PersonId } from './types';
 
 type Who = Pick<CalendarEvent, 'person' | 'others'>;
-
-const VALID: PersonId[] = ['matthijs', 'amelie', 'lotte', 'gezin', 'niels', 'irene'];
 
 /** Alle betrokkenen, de eerste eerst. */
 export const peopleOf = (e: Who): PersonId[] => [e.person, ...(e.others ?? [])];
@@ -27,7 +25,7 @@ export function cleanOthers(person: PersonId, others: readonly PersonId[] | null
   if (person === 'gezin') return undefined;
   const out: PersonId[] = [];
   for (const p of others ?? []) {
-    if (p !== person && p !== 'gezin' && VALID.includes(p) && !out.includes(p)) out.push(p);
+    if (p !== person && p !== 'gezin' && PERSONS.includes(p) && !out.includes(p)) out.push(p);
   }
   return out.length > 0 ? out : undefined;
 }

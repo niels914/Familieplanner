@@ -9,13 +9,14 @@ import { useMemo, useState } from 'react';
 import type { CalendarEvent } from '../../shared/types';
 import { addDays, formatLong } from '../../shared/dates';
 import { toMin } from '../../shared/signals';
-import { useData, useStore } from '../lib/store';
+import { useData } from '../lib/store';
 import { birthdaysOnDate, eventsOnDate, pickupForDate } from '../lib/events';
 import { ageTurning, turningLabel } from '../../shared/verjaardagen';
 import { feestdagenOp, feestdagNamen, isFeestdag } from '../../shared/feestdagen';
 import { GREETING, dayPart, nowInNl, useNow } from '../lib/dayPart';
 import { doneBring, openBring } from '../lib/prep';
 import { useNav } from '../lib/nav';
+import { useBringActions } from '../lib/bring';
 import { useRegel } from '../lib/useRegel';
 import { Timeline } from '../components/Timeline';
 import { DayFacts } from '../components/DayFacts';
@@ -44,7 +45,6 @@ const preview = (events: CalendarEvent[]) =>
 
 export function TodayView() {
   const { events, contacts, pickupRules, pickupOverrides, meals } = useData();
-  const { saveEvent } = useStore();
   const { openEvent, openDate } = useNav();
   const regel = useRegel();
 
@@ -63,12 +63,7 @@ export function TodayView() {
   const prepTomorrow = openBring(tomorrowEvents);
   const doneTomorrow = doneBring(tomorrowEvents);
 
-  const toggleBring = (event: CalendarEvent, itemId: string) => {
-    void saveEvent({
-      ...event,
-      bring: event.bring.map((b) => (b.id === itemId ? { ...b, done: !b.done } : b)),
-    }).catch(() => {});
-  };
+  const { toggle: toggleBring } = useBringActions();
 
   const factsFor = (date: string) => ({
     pickups: pickupForDate(date, pickupRules, pickupOverrides),

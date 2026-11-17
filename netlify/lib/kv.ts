@@ -3,7 +3,7 @@
  *
  * Een "backend" kan twee dingen: een document met versienummer ophalen, en
  * een document schrijven mits het versienummer nog klopt. Daarop bouwen we
- * lezen, bijwerken en (voor één keer) het overzetten van de oude opslag.
+ * lezen, bijwerken en in zijn geheel vervangen.
  * Omdat dit niets weet van Supabase is het volledig te testen.
  */
 

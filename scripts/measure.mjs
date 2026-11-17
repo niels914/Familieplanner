@@ -16,39 +16,17 @@
  * browser komt uit PLAYWRIGHT_BROWSERS_PATH of CHROMIUM_PATH.
  */
 
-import { existsSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { launchChromium } from './browser.mjs';
 
 const BASE = process.env.BASE_URL ?? 'http://localhost:4173';
 const PASSWORD = process.env.FP_PASSWORD ?? 'test';
 const LATENCY = Number(process.env.FP_LATENCY ?? 300);
 const RUNS = Number(process.env.FP_RUNS ?? 5);
 
-let chromium;
-try {
-  ({ chromium } = await import('playwright'));
-} catch {
-  const global = process.env.NODE_PATH?.split(':').find((p) => existsSync(join(p, 'playwright')));
-  if (!global) {
-    console.error('Playwright ontbreekt. Installeer met: npm i -g playwright');
-    process.exit(1);
-  }
-  ({ chromium } = await import(join(global, 'playwright', 'index.mjs')));
-}
-
-function browserPad() {
-  if (process.env.CHROMIUM_PATH) return process.env.CHROMIUM_PATH;
-  const root = process.env.PLAYWRIGHT_BROWSERS_PATH;
-  if (!root || !existsSync(root)) return undefined;
-  const map = readdirSync(root).find((d) => d.startsWith('chromium-'));
-  const pad = map && join(root, map, 'chrome-linux', 'chrome');
-  return pad && existsSync(pad) ? pad : undefined;
-}
-
 const mediaan = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 const ms = (n) => `${Math.round(n)} ms`;
 
-const browser = await chromium.launch({ executablePath: browserPad() });
+const browser = await launchChromium();
 
 async function nieuwToestel() {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });

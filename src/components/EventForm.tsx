@@ -3,7 +3,6 @@ import type {
   BringItem,
   CalendarEvent,
   Category,
-  PersonId,
   SitterDetails,
 } from '../../shared/types';
 import { CATEGORY_LABEL, SERIES_SHARED_FIELDS } from '../../shared/types';
@@ -19,16 +18,8 @@ import { ChipMultiPicker, ChipPicker, type ChipOption } from './ChipPicker';
 import { peopleOf, togglePerson } from '../../shared/people';
 import { CATEGORY_ICON } from './EventBody';
 import { useData, useStore } from '../lib/store';
+import { PERSON_CHIPS } from '../lib/chips';
 import { Icon } from './Icon';
-
-const PERSON_OPTIONS: ChipOption<PersonId>[] = [
-  { value: 'matthijs', label: 'Matthijs', modifier: 'matthijs', avatar: 'matthijs' },
-  { value: 'amelie', label: 'Amélie', modifier: 'amelie', avatar: 'amelie' },
-  { value: 'lotte', label: 'Lotte', modifier: 'lotte', avatar: 'lotte' },
-  { value: 'gezin', label: 'Gezin', avatar: 'gezin' },
-  { value: 'niels', label: 'Niels', modifier: 'ouder', avatar: 'niels' },
-  { value: 'irene', label: 'Irene', modifier: 'ouder', avatar: 'irene' },
-];
 
 const CATEGORY_OPTIONS: ChipOption<Category>[] = (
   ['school', 'psz', 'opvang', 'sport', 'oppas', 'weg', 'afspraak', 'verjaardag', 'vrij', 'anders'] as Category[]
@@ -407,7 +398,7 @@ export function EventForm({
           label="Voor wie"
           hint="meer dan één mag"
           values={peopleOf({ person: draft.person ?? 'gezin', others: draft.others })}
-          options={PERSON_OPTIONS}
+          options={PERSON_CHIPS}
           onToggle={(id) =>
             setDraft((d) => ({ ...d, ...togglePerson({ person: d.person ?? 'gezin', others: d.others }, id) }))
           }

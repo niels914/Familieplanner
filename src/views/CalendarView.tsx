@@ -11,7 +11,8 @@ import {
   todayInNl,
   weekdayShort,
 } from '../../shared/dates';
-import { useData, useStore } from '../lib/store';
+import { useData } from '../lib/store';
+import { useBringActions } from '../lib/bring';
 import { birthdaysOnDate, coversDate, eventsOnDate } from '../lib/events';
 import { ageTurning, turningLabel } from '../../shared/verjaardagen';
 import { involves, peopleOf } from '../../shared/people';
@@ -37,7 +38,6 @@ export function CalendarView({
   onSelect: (date: string) => void;
 }) {
   const { events, contacts, meals } = useData();
-  const { saveEvent } = useStore();
   const regel = useRegel();
 
   /** De dag waaruit de zichtbare maand volgt. */
@@ -84,12 +84,7 @@ export function CalendarView({
     onSelect(today);
   };
 
-  const toggleBring = (event: CalendarEvent, itemId: string) => {
-    void saveEvent({
-      ...event,
-      bring: event.bring.map((b) => (b.id === itemId ? { ...b, done: !b.done } : b)),
-    }).catch(() => {});
-  };
+  const { toggle: toggleBring } = useBringActions();
 
   // Vegen over het maandraster bladert een maand vooruit of terug.
   const touch = useRef<{ x: number; y: number } | null>(null);

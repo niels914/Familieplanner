@@ -7,7 +7,7 @@
 import type { CalendarEvent } from '../../shared/types';
 import { todayInNl } from '../../shared/dates';
 import { bringSuggestions } from '../../shared/suggesties';
-import { useBringSuggestions } from '../lib/suggesties';
+import { useBringActions } from '../lib/bring';
 import { Icon } from './Icon';
 import { EventBody, CATEGORY_ICON } from './EventBody';
 
@@ -25,7 +25,7 @@ export function Timeline({
   /** Voorbij: gedimd, bijvoorbeeld onder "Eerder vandaag". */
   dim?: boolean;
 }) {
-  const { adopt, dismiss } = useBringSuggestions();
+  const { adopt, dismiss } = useBringActions();
   const today = todayInNl();
 
   return (

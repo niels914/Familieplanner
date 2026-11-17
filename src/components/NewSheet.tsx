@@ -12,6 +12,7 @@ import { DEFAULT_HOME_TIME, spanLabel } from '../../shared/signals';
 import { quickParse, type QuickResult } from '../lib/quickparse';
 import { dueInfo } from '../lib/regelen';
 import { useData, useStore } from '../lib/store';
+import { OWNER_CHIPS, PERSON_CHIPS } from '../lib/chips';
 import type { NewMode } from '../lib/nav';
 import { useAwayWarnings } from '../lib/useAwayWarnings';
 import { Avatar } from './Avatar';
@@ -31,21 +32,6 @@ const EXAMPLES_TASK = [
   'cadeau halen voor Daan vrijdag Niels',
   'tandarts afspreken Amélie',
   'formulier inleveren Irene morgen',
-];
-
-const WHO_EVENT: ChipOption<PersonId>[] = [
-  { value: 'matthijs', label: 'Matthijs', modifier: 'matthijs', avatar: 'matthijs' },
-  { value: 'amelie', label: 'Amélie', modifier: 'amelie', avatar: 'amelie' },
-  { value: 'lotte', label: 'Lotte', modifier: 'lotte', avatar: 'lotte' },
-  { value: 'gezin', label: 'Gezin', avatar: 'gezin' },
-  { value: 'niels', label: 'Niels', modifier: 'ouder', avatar: 'niels' },
-  { value: 'irene', label: 'Irene', modifier: 'ouder', avatar: 'irene' },
-];
-
-const WHO_TASK: ChipOption<TaskOwner>[] = [
-  { value: 'niels', label: 'Niels', modifier: 'ouder', avatar: 'niels' },
-  { value: 'irene', label: 'Irene', modifier: 'ouder', avatar: 'irene' },
-  { value: 'samen', label: 'Samen afstemmen' },
 ];
 
 /** Noemde je een datum, en niet alleen een persoon? Dan is dat de deadline. */
@@ -303,7 +289,7 @@ export function NewSheet({
               label="Voor wie"
               hint="meer dan één mag"
               values={peopleOf(selection)}
-              options={WHO_EVENT}
+              options={PERSON_CHIPS}
               onToggle={(id) => setWhoEvent(togglePerson(selection, id))}
             />
           </>
@@ -342,7 +328,7 @@ export function NewSheet({
             <ChipPicker
               label="Wie moet het doen"
               value={whoTask ?? (taskDraft?.owner ?? undefined)}
-              options={WHO_TASK}
+              options={OWNER_CHIPS}
               onChange={setWhoTask}
             />
             <ChipPicker

@@ -328,10 +328,6 @@ async function handleEvents(req: Request, id?: string): Promise<Response> {
     return json({ events: saved });
   }
 
-  if (req.method === 'GET') {
-    return json({ events: await read<CalendarEvent[]>('events') });
-  }
-
   return error('Methode niet ondersteund.', 405);
 }
 
@@ -706,13 +702,17 @@ async function handleDecisions(req: Request, id?: string): Promise<Response> {
 
 // ------------------------------------------------------------- instellingen
 
+/** Wat je in de app zelf instelt. De rest (laatste sync, tellers, Vaak gekocht) houdt de server bij. */
+const EDITABLE_SETTINGS = ['reminderHour', 'parroPerson', 'sitterBriefing', 'homeTime', 'werk'] as const;
+
 async function handleSettings(req: Request): Promise<Response> {
   if (req.method !== 'POST') return error('Methode niet ondersteund.', 405);
   const body = await readBody<Partial<Settings>>(req);
+  const changes = Object.fromEntries(EDITABLE_SETTINGS.filter((k) => k in body).map((k) => [k, body[k]]));
   const saved = await update<Settings>('settings', (current) => ({
     ...DEFAULT_SETTINGS,
     ...current,
-    ...body,
+    ...changes,
   }));
   return json({ settings: saved });
 }

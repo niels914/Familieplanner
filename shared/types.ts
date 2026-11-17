@@ -350,6 +350,9 @@ export const PERSON_LABEL: Record<PersonId, string> = {
   irene: 'Irene',
 };
 
+/** Iedereen die in de planner voorkomt, in de volgorde van PERSON_LABEL. */
+export const PERSONS = Object.keys(PERSON_LABEL) as PersonId[];
+
 export const CATEGORY_LABEL: Record<Category, string> = {
   school: 'School',
   psz: 'Peuterspeelzaal',

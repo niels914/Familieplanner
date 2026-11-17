@@ -9,7 +9,7 @@
  */
 
 import type { Category, ChildId, PersonId, TaskOwner } from './types';
-import { CATEGORY_LABEL } from './types';
+import { CATEGORY_LABEL, CHILDREN, PERSONS } from './types';
 import { addDays, isoWeekday } from './dates';
 import { cleanOthers } from './people';
 
@@ -56,8 +56,6 @@ export interface ReadResult {
   note?: string;
 }
 
-const PERSONS: PersonId[] = ['matthijs', 'amelie', 'lotte', 'gezin', 'niels', 'irene'];
-const CHILDREN_IDS: ChildId[] = ['matthijs', 'amelie', 'lotte'];
 /** 'weg' maakt het model niet; dat hoort bij de signalering. */
 const CATEGORIES: Category[] = (Object.keys(CATEGORY_LABEL) as Category[]).filter((c) => c !== 'weg');
 
@@ -116,7 +114,7 @@ export const READ_TOOL = {
           properties: {
             titel: { type: 'string' },
             uiterlijk: { type: 'string', description: 'Deadline, JJJJ-MM-DD, alleen als die er staat.' },
-            kind: { type: 'string', enum: CHILDREN_IDS },
+            kind: { type: 'string', enum: CHILDREN },
             notitie: { type: 'string' },
           },
           required: ['titel'],
@@ -253,7 +251,7 @@ function cleanTask(raw: unknown, today: string): TaskProposal | null {
   const title = text(r.titel, 80);
   if (!title) return null;
   const due = inRange(validDate(r.uiterlijk), today);
-  const kid = CHILDREN_IDS.includes(r.kind as ChildId) ? (r.kind as ChildId) : undefined;
+  const kid = CHILDREN.includes(r.kind as ChildId) ? (r.kind as ChildId) : undefined;
   return {
     kind: 'task',
     title,

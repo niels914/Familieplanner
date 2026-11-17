@@ -12,20 +12,12 @@ import { timeLeftLabel, warrantyStatus } from '../../shared/warranty';
 import { bedrag, datumMetJaar, parseBedrag } from '../lib/bonnetjes';
 import { prepareFile, receiptFileUrl, type PreparedFile } from '../lib/image';
 import { useStore } from '../lib/store';
+import { HOUSEHOLD_CHIPS } from '../lib/chips';
 import { ChipPicker, type ChipOption } from './ChipPicker';
 import { Icon } from './Icon';
 import { ImageViewer } from './ImageViewer';
 import { Modal } from './Modal';
 import { MoreOptions } from './MoreOptions';
-
-const PERSONS: ChipOption<PersonId>[] = [
-  { value: 'gezin', label: 'Gezin', avatar: 'gezin' },
-  { value: 'niels', label: 'Niels', modifier: 'ouder', avatar: 'niels' },
-  { value: 'irene', label: 'Irene', modifier: 'ouder', avatar: 'irene' },
-  { value: 'matthijs', label: 'Matthijs', modifier: 'matthijs', avatar: 'matthijs' },
-  { value: 'amelie', label: 'Amélie', modifier: 'amelie', avatar: 'amelie' },
-  { value: 'lotte', label: 'Lotte', modifier: 'lotte', avatar: 'lotte' },
-];
 
 type Garantie = 'geen' | '12' | '24' | '36' | '60' | 'anders';
 const GARANTIE: ChipOption<Garantie>[] = [
@@ -347,7 +339,7 @@ export function ReceiptSheet({
             Meld een gebrek binnen 2 maanden nadat je het ziet.
           </p>
 
-          <ChipPicker label="Van wie" value={person} options={PERSONS} onChange={setPerson} />
+          <ChipPicker label="Van wie" value={person} options={HOUSEHOLD_CHIPS} onChange={setPerson} />
 
           <MoreOptions open={meerOpen} onToggle={() => setMeerOpen((o) => !o)} preview={meerVoorbeeld}>
             <div className="field">

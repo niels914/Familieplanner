@@ -955,7 +955,6 @@ input[type='time']::-webkit-datetime-edit { padding: 0; }
   font-size: 0.82rem;
   font-weight: 600;
 }
-.bring--done { background: var(--surface-2); color: var(--muted); }
 
 /* Afgeronde meeneem-lijstjes hoeven geen blok meer te zijn. */
 .bring--klaar {

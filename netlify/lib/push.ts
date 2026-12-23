@@ -1,6 +1,6 @@
 import webpush from 'web-push';
 import type { PushSubscriptionRecord } from '../../shared/types';
-import { read, overwrite } from './store';
+import { read, update } from './store';
 
 export function pushConfigured(): boolean {
   return Boolean(process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY);
@@ -62,11 +62,8 @@ export async function sendToAll(
   );
 
   if (dead.length > 0) {
-    const fresh = await read<PushSubscriptionRecord[]>('pushSubs');
-    await overwrite(
-      'pushSubs',
-      fresh.filter((s) => !dead.includes(s.id)),
-    );
+    // Bijwerken in plaats van overschrijven: een toestel dat zich net aanmeldde blijft staan.
+    await update<PushSubscriptionRecord[]>('pushSubs', (fresh) => fresh.filter((s) => !dead.includes(s.id)));
   }
 
   return { sent, removed: dead.length };

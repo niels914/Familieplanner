@@ -1,7 +1,9 @@
 import type { Config } from '@netlify/functions';
-import type { CalendarEvent, Receipt, Settings, Trip } from '../../shared/types';
+import type { CalendarEvent, Contact, Receipt, Settings, Trip } from '../../shared/types';
 import { addDays, hourInNl, todayInNl } from '../../shared/dates';
+import { feestdagenOp, feestdagNamen } from '../../shared/feestdagen';
 import { tripReminderLine } from '../../shared/packing';
+import { dueGiftReminders, giftLine } from '../../shared/verjaardagen';
 import { alertLine, dueReminders } from '../../shared/warranty';
 import { bouwHerinnering } from '../lib/reminder';
 import { DEFAULT_SETTINGS, read, update } from '../lib/store';
@@ -35,9 +37,16 @@ export default async function handler(): Promise<Response> {
   const trips = (await read<Trip[]>('trips')).filter((t) => t.startDate === tomorrow);
   const tripLines = trips.map((t) => tripReminderLine(t)).filter((l): l is string => l !== null);
   const unpackedTrip = trips.find((t) => t.items.some((i) => !i.packed));
-  const reis = unpackedTrip ? { id: unpackedTrip.id, regels: tripLines } : undefined;
+  // Een verjaardag binnen drie weken waar nog geen cadeau-herinnering voor is geweest.
+  const contacts = await read<Contact[]>('contacts');
+  const gifts = dueGiftReminders(contacts, today);
+  const feestdagen = feestdagenOp(tomorrow);
+  const payload = bouwHerinnering(events, tomorrow, due.map(alertLine), {
+    feestdag: feestdagen.length > 0 ? feestdagNamen(feestdagen) : undefined,
+    cadeauRegels: gifts.map(giftLine),
+    reis: unpackedTrip ? { id: unpackedTrip.id, regels: tripLines } : undefined,
+  });
 
-  const payload = bouwHerinnering(events, tomorrow, due.map(alertLine), reis);
   if (!payload) {
     await markSent(today);
     return result('Morgen staat er niets gepland en niets loopt af; niets verstuurd.');
@@ -47,7 +56,8 @@ export default async function handler(): Promise<Response> {
   await markSent(today);
 
   // Onthouden wat er verstuurd is, zodat dezelfde garantie niet elke avond terugkomt.
-  if (due.length > 0) {
+  // Kwam het bij niemand aan (geen toestel aangemeld), dan blijft het staan voor een volgende keer.
+  if (sent.sent > 0 && due.length > 0) {
     await update<Receipt[]>('receipts', (list) =>
       list.map((r) => {
         const mine = due.filter((a) => a.id === r.id);
@@ -55,6 +65,15 @@ export default async function handler(): Promise<Response> {
         const reminded = { ...r.reminded };
         for (const a of mine) reminded[a.kind === 'warranty' ? 'warranty' : 'return'] = today;
         return { ...r, reminded };
+      }),
+    );
+  }
+
+  if (sent.sent > 0 && gifts.length > 0) {
+    await update<Contact[]>('contacts', (list) =>
+      list.map((c) => {
+        const g = gifts.find((x) => x.contact.id === c.id);
+        return g ? { ...c, giftRemindedFor: g.date } : c;
       }),
     );
   }

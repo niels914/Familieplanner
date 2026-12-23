@@ -33,12 +33,14 @@ import { restoreItems, saveEvent, saveReceipt as saveReceiptRule, saveTask } fro
 import { todayInNl } from '../../shared/dates';
 import { alertsFor } from '../../shared/warranty';
 import { bumpOften, type Often } from '../../shared/shopping';
-import { api, isOffline, setUnauthorizedHandler } from './api';
-import { clearCache, readCache, writeCache } from './cache';
+import { api, isOffline } from './api';
+import { readCache, writeCache } from './cache';
 
 export interface DataResponse extends AppData {
   push: { configured: boolean; publicKey: string };
   parroConfigured: boolean;
+  /** Staat ANTHROPIC_API_KEY in Netlify? Zo niet, dan is Uitlezen er niet. */
+  readConfigured?: boolean;
   /** Gekoppelde persoonlijke agenda's (Gmail), voor de instellingen. */
   agendaFeeds: { id: AgendaFeedId; label: string }[];
   /** Garanties en retourtermijnen die bijna aflopen. Komt mee met het openen van de app. */
@@ -139,13 +141,8 @@ const now = () => new Date().toISOString();
 /** Hetzelfde bewaren als op de server (shared/rules.ts), zodat wat je ziet klopt met wat daar komt. */
 const ctx = () => ({ now: now(), newId: uuid });
 
-export function StoreProvider({
-  children,
-  onSessionLost,
-}: {
-  children: ReactNode;
-  onSessionLost: () => void;
-}) {
+/** Een verlopen sessie (401) handelt App af via `setUnauthorizedHandler`. */
+export function StoreProvider({ children }: { children: ReactNode }) {
   // Is er van een eerder bezoek een stand bewaard, dan staat die er meteen,
   // en haalt de app daarna op de achtergrond de nieuwste op.
   const cached = useMemo(() => readCache<DataResponse>(), []);
@@ -162,11 +159,6 @@ export function StoreProvider({
   /** Hoeveel wijzigingen per onderdeel nog onderweg zijn naar de server. */
   const inFlight = useRef<Record<string, number>>({});
   const lastLoad = useRef(0);
-
-  useEffect(() => setUnauthorizedHandler(() => {
-    clearCache();
-    onSessionLost();
-  }), [onSessionLost]);
 
   // Een fout verdwijnt vanzelf; anders blijft hij hangen tot de volgende wijziging.
   useEffect(() => {
@@ -843,7 +835,7 @@ export function useStore(): StoreValue {
 }
 
 /** Handige, altijd-gevulde weergave van de data. */
-export function useData(): AppData & Pick<DataResponse, 'push' | 'parroConfigured' | 'agendaFeeds' | 'receiptAlerts' | 'receipts'> {
+export function useData(): AppData & Pick<DataResponse, 'push' | 'parroConfigured' | 'readConfigured' | 'agendaFeeds' | 'receiptAlerts' | 'receipts'> {
   const { data } = useStore();
   return (
     data ?? {
@@ -860,6 +852,7 @@ export function useData(): AppData & Pick<DataResponse, 'push' | 'parroConfigure
       decisions: {},
       push: { configured: false, publicKey: '' },
       parroConfigured: false,
+      readConfigured: false,
       agendaFeeds: [],
       receiptAlerts: [],
     }

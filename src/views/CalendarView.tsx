@@ -11,8 +11,12 @@ import {
   todayInNl,
   weekdayShort,
 } from '../../shared/dates';
-import { useData, useStore } from '../lib/store';
+import { useData } from '../lib/store';
+import { useBringActions } from '../lib/bring';
 import { birthdaysOnDate, coversDate, eventsOnDate } from '../lib/events';
+import { ageTurning, turningLabel } from '../../shared/verjaardagen';
+import { involves, peopleOf } from '../../shared/people';
+import { feestdagenOp, feestdagenTussen, feestdagNamen, isFeestdag } from '../../shared/feestdagen';
 import { EventForm } from '../components/EventForm';
 import { Timeline } from '../components/Timeline';
 import { DayFacts } from '../components/DayFacts';
@@ -34,7 +38,6 @@ export function CalendarView({
   onSelect: (date: string) => void;
 }) {
   const { events, contacts, meals } = useData();
-  const { saveEvent } = useStore();
   const regel = useRegel();
 
   /** De dag waaruit de zichtbare maand volgt. */
@@ -46,14 +49,16 @@ export function CalendarView({
   const today = todayInNl();
 
   const visible = useMemo(
-    () => (filter === 'alles' ? events : events.filter((e) => e.person === filter)),
+    () => (filter === 'alles' ? events : events.filter((e) => involves(e, filter))),
     [events, filter],
   );
 
   const monthDays = useMemo(() => buildMonthGrid(anchor.slice(0, 7)), [anchor]);
+  const feestdagen = useMemo(() => feestdagenTussen(monthDays[0], monthDays[monthDays.length - 1]), [monthDays]);
 
   const dayEvents = eventsOnDate(visible, selected);
   const birthdays = birthdaysOnDate(contacts, selected);
+  const feestdagenOpDag = feestdagenOp(selected);
   const dinner = meals.find((m) => m.date === selected);
 
   /** Bladeren neemt de selectie mee, zodat de daglijst altijd een dag toont
@@ -79,12 +84,7 @@ export function CalendarView({
     onSelect(today);
   };
 
-  const toggleBring = (event: CalendarEvent, itemId: string) => {
-    void saveEvent({
-      ...event,
-      bring: event.bring.map((b) => (b.id === itemId ? { ...b, done: !b.done } : b)),
-    }).catch(() => {});
-  };
+  const { toggle: toggleBring } = useBringActions();
 
   // Vegen over het maandraster bladert een maand vooruit of terug.
   const touch = useRef<{ x: number; y: number } | null>(null);
@@ -170,10 +170,12 @@ export function CalendarView({
               const inMonth = date.slice(0, 7) === anchor.slice(0, 7);
               const items = visible.filter((e) => coversDate(e, date));
               const weekday = parseYmd(date).getDay();
+              const feest = feestdagen.get(date);
               const classes = [
                 'day',
                 !inMonth && 'day--outside',
                 (weekday === 0 || weekday === 6) && 'day--weekend',
+                feest && (isFeestdag(feest) ? 'day--feestdag' : 'day--gezinsdag'),
                 date === today && 'day--today',
                 date === selected && 'day--selected',
               ]
@@ -195,7 +197,7 @@ export function CalendarView({
                   }}
                   onKeyDown={(e) => onDayKeyDown(e, date)}
                   aria-current={date === selected}
-                  aria-label={formatLong(date)}
+                  aria-label={feest ? `${formatLong(date)}, ${feestdagNamen(feest)}` : formatLong(date)}
                 >
                   <span className="day__num">{Number(date.slice(8))}</span>
                   {items.some((e) => e.bring.some((b) => !b.done)) && (
@@ -203,18 +205,22 @@ export function CalendarView({
                   )}
                   {items.length > 0 && (
                     <span className="day__dots">
-                      {items.slice(0, 5).map((e) => (
-                        <span key={e.id} className={`dot dot--${e.person}`} />
-                      ))}
+                      {items
+                        .flatMap((e) => peopleOf(e).map((p) => ({ key: `${e.id}-${p}`, p })))
+                        .slice(0, 5)
+                        .map(({ key, p }) => (
+                          <span key={key} className={`dot dot--${p}`} />
+                        ))}
                     </span>
                   )}
-                  {items.slice(0, 2).map((e) => (
+                  {feest && <span className="day__feest">{feestdagNamen(feest)}</span>}
+                  {items.slice(0, feest ? 1 : 2).map((e) => (
                     <span key={e.id} className={`day__pill day__pill--${e.person}`}>
                       {e.title}
                     </span>
                   ))}
-                  {items.length > 2 && (
-                    <span className="tiny muted day__more">+{items.length - 2} meer</span>
+                  {items.length > (feest ? 1 : 2) && (
+                    <span className="tiny muted day__more">+{items.length - (feest ? 1 : 2)} meer</span>
                   )}
                 </button>
                 </Fragment>
@@ -239,12 +245,20 @@ export function CalendarView({
           ) : null,
         )}
 
+        {feestdagenOpDag.length > 0 && (
+          <p className={`banner iconrow banner--${isFeestdag(feestdagenOpDag) ? 'feestdag' : 'gezinsdag'}`}>
+            <Icon name="feest" size={17} /> {feestdagNamen(feestdagenOpDag)}
+            {isFeestdag(feestdagenOpDag) && ' · feestdag'}
+          </p>
+        )}
+
         {/* Breng en haal staat bij Gezin; hier alleen wat we eten. */}
         <DayFacts pickups={[]} dish={dinner?.dish} />
 
         {birthdays.map((c) => (
           <p key={c.id} className="banner banner--info iconrow">
             <Icon name="taart" size={17} /> {c.name} is jarig
+            {ageTurning(c.birthday, selected) !== undefined && ` en ${turningLabel(ageTurning(c.birthday, selected))}`}
             {c.giftIdeas && ` · cadeau-idee: ${c.giftIdeas}`}
           </p>
         ))}

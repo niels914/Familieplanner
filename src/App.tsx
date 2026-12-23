@@ -34,12 +34,7 @@ const TABS: Array<{ id: View; label: string; icon: IconName } | 'nieuw'> = [
 ];
 
 /** Wat in de zijbalk staat op een breed scherm: alles, zonder omweg via Gezin. */
-const SIDEBAR: Array<{ id: View; label: string; icon: IconName }> = [
-  { id: 'vandaag', label: 'Vandaag', icon: 'vandaag' },
-  { id: 'agenda', label: 'Agenda', icon: 'kalender' },
-  { id: 'regelen', label: 'Regelen', icon: 'regelen' },
-  { id: 'mensen', label: 'Mensen', icon: 'contacten' },
-];
+const SIDEBAR = TABS.filter((t) => t !== 'nieuw');
 const SIDEBAR_MORE: Array<{ id: View; label: string; icon: IconName }> = [
   { id: 'brengen', label: 'Breng & haal', icon: 'auto' },
   { id: 'paklijst', label: 'Paklijst', icon: 'koffer' },
@@ -62,7 +57,7 @@ export default function App() {
   if (!authenticated) return <Login onSuccess={() => setAuthenticated(true)} />;
 
   return (
-    <StoreProvider onSessionLost={onSessionLost}>
+    <StoreProvider>
       <Shell onLogout={onSessionLost} />
     </StoreProvider>
   );

@@ -12,13 +12,16 @@ import { DEFAULT_HOME_TIME, spanLabel } from '../../shared/signals';
 import { quickParse, type QuickResult } from '../lib/quickparse';
 import { dueInfo } from '../lib/regelen';
 import { useData, useStore } from '../lib/store';
+import { OWNER_CHIPS, PERSON_CHIPS } from '../lib/chips';
 import type { NewMode } from '../lib/nav';
 import { useAwayWarnings } from '../lib/useAwayWarnings';
 import { Avatar } from './Avatar';
-import { ChipPicker, type ChipOption } from './ChipPicker';
+import { ChipMultiPicker, ChipPicker, type ChipOption } from './ChipPicker';
+import { peopleOf, togglePerson } from '../../shared/people';
 import { EventForm } from './EventForm';
 import { Icon } from './Icon';
 import { Modal } from './Modal';
+import { ReadSheet } from './ReadSheet';
 
 const EXAMPLES_EVENT = [
   'Matthijs vrijdag gymtas mee',
@@ -29,21 +32,6 @@ const EXAMPLES_TASK = [
   'cadeau halen voor Daan vrijdag Niels',
   'tandarts afspreken Amélie',
   'formulier inleveren Irene morgen',
-];
-
-const WHO_EVENT: ChipOption<PersonId>[] = [
-  { value: 'matthijs', label: 'Matthijs', modifier: 'matthijs', avatar: 'matthijs' },
-  { value: 'amelie', label: 'Amélie', modifier: 'amelie', avatar: 'amelie' },
-  { value: 'lotte', label: 'Lotte', modifier: 'lotte', avatar: 'lotte' },
-  { value: 'gezin', label: 'Gezin', avatar: 'gezin' },
-  { value: 'niels', label: 'Niels', modifier: 'ouder', avatar: 'niels' },
-  { value: 'irene', label: 'Irene', modifier: 'ouder', avatar: 'irene' },
-];
-
-const WHO_TASK: ChipOption<TaskOwner>[] = [
-  { value: 'niels', label: 'Niels', modifier: 'ouder', avatar: 'niels' },
-  { value: 'irene', label: 'Irene', modifier: 'ouder', avatar: 'irene' },
-  { value: 'samen', label: 'Samen afstemmen' },
 ];
 
 /** Noemde je een datum, en niet alleen een persoon? Dan is dat de deadline. */
@@ -69,16 +57,18 @@ export function NewSheet({
   date: string;
   onClose: () => void;
 }) {
-  const { settings } = useData();
+  const { settings, readConfigured } = useData();
   const { saveEvent, saveTask, setNotice } = useStore();
   const homeTime = settings.homeTime ?? DEFAULT_HOME_TIME;
 
   const [mode, setMode] = useState<NewMode>(initialMode);
   const [text, setText] = useState(initialText);
-  const [whoEvent, setWhoEvent] = useState<PersonId | null>(null);
+  // Wat je zelf aantikt gaat voor op wat de snelinvoer uit de tekst haalde.
+  const [whoEvent, setWhoEvent] = useState<{ person: PersonId; others: PersonId[] } | null>(null);
   const [whoTask, setWhoTask] = useState<TaskOwner | null>(null);
   const [duePick, setDuePick] = useState<DuePick | null>(null);
   const [detailed, setDetailed] = useState<Partial<CalendarEvent> | null>(null);
+  const [reading, setReading] = useState(false);
 
   const today = todayInNl();
   const parsed = useMemo<QuickResult | null>(
@@ -87,7 +77,8 @@ export function NewSheet({
   );
 
   // ------------------------------------------------------------ agenda-item
-  const person = whoEvent ?? parsed?.person ?? 'gezin';
+  const selection = whoEvent ?? { person: parsed?.person ?? 'gezin', others: parsed?.others ?? [] };
+  const person = selection.person;
 
   const eventDraft = useMemo<Partial<CalendarEvent> | null>(() => {
     if (!parsed) return null;
@@ -98,15 +89,16 @@ export function NewSheet({
       endTime: parsed.endTime,
       allDay: parsed.allDay,
       person,
+      others: selection.others,
       category: parsed.category,
       // Een "niet thuis" hoort niet in de avondherinnering.
       reminder: parsed.category !== 'weg',
       bring: parsed.bring.map((t) => ({ id: crypto.randomUUID(), text: t, done: false })),
     };
-  }, [parsed, person]);
+  }, [parsed, person, selection.others]);
 
   const warnings = useAwayWarnings(eventDraft);
-  const awayNeedsParent = parsed?.category === 'weg' && person !== 'niels' && person !== 'irene';
+  const awayNeedsParent = parsed?.category === 'weg' && !peopleOf(selection).some((p) => p === 'niels' || p === 'irene');
 
   const saveAsEvent = () => {
     if (!eventDraft || awayNeedsParent) return;
@@ -147,8 +139,10 @@ export function NewSheet({
     onClose();
   };
 
+  if (reading) return <ReadSheet onClose={onClose} />;
+
   if (detailed) {
-    return <EventForm initial={detailed as CalendarEvent} date={detailed.date ?? date} onClose={onClose} />;
+    return <EventForm initial={detailed as CalendarEvent} date={detailed.date ?? date} onClose={onClose} expanded />;
   }
 
   const due = taskDraft ? dueInfo(taskDraft.due, today) : null;
@@ -234,14 +228,22 @@ export function NewSheet({
           />
         </div>
 
+        {readConfigured && !parsed && (
+          <button type="button" className="btn btn--sm btn--ghost iconrow lees__ingang" onClick={() => setReading(true)}>
+            <Icon name="camera" size={16} /> Uitlezen uit foto of tekst
+          </button>
+        )}
+
         {mode === 'agenda' ? (
           <>
             {parsed ? (
               <div className="card card--pad stack stack--sm">
                 <div className="row row--wrap">
-                  <span className={`chip chip--${person}`}>
-                    <Avatar who={person} size={18} /> {PERSON_LABEL[person]}
-                  </span>
+                  {peopleOf(selection).map((p) => (
+                    <span key={p} className={`chip chip--${p}`}>
+                      <Avatar who={p} size={18} /> {PERSON_LABEL[p]}
+                    </span>
+                  ))}
                   <span className="chip">{CATEGORY_LABEL[parsed.category]}</span>
                   {parsed.time && (
                     <span className="chip">
@@ -283,7 +285,13 @@ export function NewSheet({
               </p>
             ))}
 
-            <ChipPicker label="Voor wie" value={person} options={WHO_EVENT} onChange={setWhoEvent} />
+            <ChipMultiPicker
+              label="Voor wie"
+              hint="meer dan één mag"
+              values={peopleOf(selection)}
+              options={PERSON_CHIPS}
+              onToggle={(id) => setWhoEvent(togglePerson(selection, id))}
+            />
           </>
         ) : (
           <>
@@ -320,7 +328,7 @@ export function NewSheet({
             <ChipPicker
               label="Wie moet het doen"
               value={whoTask ?? (taskDraft?.owner ?? undefined)}
-              options={WHO_TASK}
+              options={OWNER_CHIPS}
               onChange={setWhoTask}
             />
             <ChipPicker

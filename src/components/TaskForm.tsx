@@ -5,30 +5,17 @@
  */
 
 import { useState } from 'react';
-import type { ChildId, Task, TaskOwner } from '../../shared/types';
+import type { Task } from '../../shared/types';
 import { PERSON_LABEL } from '../../shared/types';
 import { addDays, formatLong, todayInNl } from '../../shared/dates';
 import { dueInfo } from '../lib/regelen';
 import { useData, useStore } from '../lib/store';
 import { useNav } from '../lib/nav';
+import { KID_CHIPS, OWNER_CHIPS } from '../lib/chips';
 import { MoreOptions } from './MoreOptions';
-import { ChipPicker, type ChipOption } from './ChipPicker';
+import { ChipPicker } from './ChipPicker';
 import { Icon } from './Icon';
 import { Modal } from './Modal';
-
-const OWNERS: ChipOption<TaskOwner>[] = [
-  { value: 'niels', label: 'Niels', modifier: 'ouder', avatar: 'niels' },
-  { value: 'irene', label: 'Irene', modifier: 'ouder', avatar: 'irene' },
-  { value: 'samen', label: 'Samen afstemmen' },
-];
-
-type KidPick = ChildId | 'gezin';
-const KIDS: ChipOption<KidPick>[] = [
-  { value: 'gezin', label: 'Geen kind' },
-  { value: 'matthijs', label: 'Matthijs', modifier: 'matthijs', avatar: 'matthijs' },
-  { value: 'amelie', label: 'Amélie', modifier: 'amelie', avatar: 'amelie' },
-  { value: 'lotte', label: 'Lotte', modifier: 'lotte', avatar: 'lotte' },
-];
 
 export function TaskForm({ task, onClose }: { task: Task; onClose: () => void }) {
   const { events } = useData();
@@ -89,7 +76,7 @@ export function TaskForm({ task, onClose }: { task: Task; onClose: () => void })
           />
         </div>
 
-        <ChipPicker label="Wie moet het doen" value={draft.owner} options={OWNERS} onChange={(v) => set('owner', v)} />
+        <ChipPicker label="Wie moet het doen" value={draft.owner} options={OWNER_CHIPS} onChange={(v) => set('owner', v)} />
         <div className="field">
           <label htmlFor="taak-deadline">Deadline</label>
           <div className="row row--wrap">
@@ -142,7 +129,7 @@ export function TaskForm({ task, onClose }: { task: Task; onClose: () => void })
           <ChipPicker
             label="Voor welk kind"
             value={draft.kid ?? 'gezin'}
-            options={KIDS}
+            options={KID_CHIPS}
             onChange={(v) => set('kid', v === 'gezin' ? undefined : v)}
           />
 

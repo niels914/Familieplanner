@@ -17,17 +17,19 @@ export type Category =
   | 'afspraak'
   | 'verjaardag'
   | 'vrij'
+  | 'sport'
   /** Niels of Irene is niet thuis (of later thuis). Voedt de signalering. */
   | 'weg'
   | 'anders';
 
 /** Welke persoonlijke agenda's we kunnen koppelen. */
-export type AgendaFeedId = 'niels' | 'irene';
+export type AgendaFeedId = 'niels' | 'irene' | 'werk';
 
 /** Hoe een gekoppelde agenda in de lijst heet. */
 export const AGENDA_FEED_LABEL: Record<AgendaFeedId, string> = {
   niels: 'Gmail',
   irene: 'Agenda',
+  werk: 'Werk',
 };
 
 export interface BringItem {
@@ -79,12 +81,17 @@ export interface CalendarEvent {
   time?: string;
   endTime?: string;
   person: PersonId;
+  /** Andere betrokkenen, bijvoorbeeld Irene bij een uitje van Niels. Zie `shared/people.ts`. */
+  others?: PersonId[];
   category: Category;
   bring: BringItem[];
   notes?: string;
   /** Wat de gekoppelde agenda bij de laatste sync als omschrijving gaf. Zo weten we of jij de
    *  notitie hebt aangepast en laten we die met rust. */
   syncedNotes?: string;
+  /** Meeneem-suggesties uit de tekst van een Parro-bericht die jullie hebben afgewezen
+   *  (genormaliseerd, zie `shared/suggesties.ts`). */
+  suggestionsOff?: string[];
   /** Meenemen in de avondherinnering van de dag ervoor. */
   reminder: boolean;
   sitter?: SitterDetails;
@@ -102,6 +109,7 @@ export const SERIES_SHARED_FIELDS = [
   'endTime',
   'allDay',
   'person',
+  'others',
   'category',
   'reminder',
   'location',
@@ -132,6 +140,8 @@ export interface Contact {
   /** 'YYYY-MM-DD' of '--MM-DD' als het jaar onbekend is. */
   birthday?: string;
   giftIdeas?: string;
+  /** De verjaardag ('YYYY-MM-DD') waar we al aan herinnerd hebben; alleen de server zet dit. */
+  giftRemindedFor?: string;
   parents: Parent[];
   /** Alleen bij kind 'oppas'. */
   sitterRate?: number;
@@ -304,6 +314,8 @@ export interface Settings {
   parroEventCount?: number;
   /** Laatste sync per gekoppelde persoonlijke agenda. */
   agendaSync?: Partial<Record<AgendaFeedId, AgendaSyncState>>;
+  /** Hoe vaak vandaag een foto of tekst is uitgelezen; een rem op de kosten. */
+  readUsage?: { date: string; count: number };
   lastReminderDate?: string;
   /** Aan welk kind Parro-items gekoppeld worden. */
   parroPerson?: ChildId;
@@ -313,6 +325,8 @@ export interface Settings {
   shoppingOften?: Often;
   /** Wanneer je normaal thuis bent, 'HH:MM'. Daarvan telt "later thuis" tot het opgegeven tijdstip. */
   homeTime?: string;
+  /** Wat uit de werkagenda van Niels in de app komt; zie `shared/werkagenda.ts`. */
+  werk?: { earlyBefore?: string; lateAfter?: string; morningUntil?: string; travelMin?: number };
 }
 
 // ------------------------------------------------------------------ paklijst
@@ -483,6 +497,9 @@ export const PERSON_LABEL: Record<PersonId, string> = {
   irene: 'Irene',
 };
 
+/** Iedereen die in de planner voorkomt, in de volgorde van PERSON_LABEL. */
+export const PERSONS = Object.keys(PERSON_LABEL) as PersonId[];
+
 export const CATEGORY_LABEL: Record<Category, string> = {
   school: 'School',
   psz: 'Peuterspeelzaal',
@@ -491,6 +508,7 @@ export const CATEGORY_LABEL: Record<Category, string> = {
   afspraak: 'Afspraak',
   verjaardag: 'Verjaardag',
   vrij: 'Vrij / vakantie',
+  sport: 'Sport',
   weg: 'Niet thuis',
   anders: 'Anders',
 };

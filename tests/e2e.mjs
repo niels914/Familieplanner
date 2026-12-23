@@ -14,9 +14,10 @@
  */
 
 import { spawn } from 'node:child_process';
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
+import { launchChromium } from '../scripts/browser.mjs';
 
 const PORT = Number(process.env.E2E_PORT ?? 4180);
 const B = `http://localhost:${PORT}`;
@@ -28,28 +29,7 @@ if (!existsSync(join(ROOT, 'dist/index.html'))) {
   process.exit(1);
 }
 
-let chromium;
-try {
-  ({ chromium } = await import('playwright'));
-} catch {
-  const global = process.env.NODE_PATH?.split(':').find((p) => existsSync(join(p, 'playwright')));
-  if (!global) {
-    console.error('Playwright ontbreekt. Installeer met: npm i -g playwright');
-    process.exit(1);
-  }
-  ({ chromium } = await import(join(global, 'playwright', 'index.mjs')));
-}
-
-function browserPad() {
-  if (process.env.CHROMIUM_PATH) return process.env.CHROMIUM_PATH;
-  const root = process.env.PLAYWRIGHT_BROWSERS_PATH;
-  if (!root || !existsSync(root)) return undefined;
-  const map = readdirSync(root).find((d) => d.startsWith('chromium-'));
-  const pad = map && join(root, map, 'chrome-linux', 'chrome');
-  return pad && existsSync(pad) ? pad : undefined;
-}
-
-const server = spawn('node', ['tests/mock-server.mjs'], { cwd: ROOT, env: { ...process.env, PORT: String(PORT) }, stdio: 'ignore' });
+const server = spawn('node', ['tests/mock-server.mjs'], { cwd: ROOT, env: { ...process.env, PORT: String(PORT), NIELS_WERK_ICS_URL: 'https://werk.example.invalid/agenda.ics' }, stdio: 'ignore' });
 const stop = () => server.kill();
 process.on('exit', stop);
 
@@ -66,7 +46,7 @@ for (let i = 0; i < 50; i++) {
   }
 }
 
-const browser = await chromium.launch({ executablePath: browserPad() });
+const browser = await launchChromium();
 
 // -------------------------------------------------------------------- hulpjes
 let fouten = 0;
@@ -185,6 +165,12 @@ const vakje = async (loc) => {
   return { y: r.y + r.height / 2, links: r.x + 30, rechts: r.x + r.width - 30 };
 };
 const wachtOpMelding = (p) => p.locator('.toast').waitFor({ state: 'hidden', timeout: 12000 }).catch(() => {});
+/** Tik op "Ongedaan maken" zodra de melding stilstaat; tijdens het inschuiven mist een tik soms. */
+async function ongedaan(p) {
+  await p.locator('.toast__undo').waitFor();
+  await rust(p, 300);
+  await p.locator('.toast__undo').tap();
+}
 
 // ============================================================================
 await sectie('Past op een telefoon: geen scherm wordt breder dan het toestel', async () => {
@@ -279,7 +265,7 @@ await sectie('Verwijderen met ongedaan maken', async () => {
   await rust(p);
   await p.getByRole('button', { name: 'Verwijderen', exact: true }).tap();
   ok('item: meteen weg, zonder bevestigingsvenster', await tot(p, (d) => !d.events.some((e) => e.title === 'Knuffeldag')));
-  await p.getByRole('button', { name: 'Ongedaan maken' }).tap();
+  await ongedaan(p);
   const terug = await tot(p, (d) => d.events.some((e) => e.title === 'Knuffeldag'));
   ok('item: ongedaan maken zet het terug, met meeneem-lijstje', terug && (await data(p)).events.find((e) => e.title === 'Knuffeldag').bring.length === 1);
   await wachtOpMelding(p);
@@ -297,7 +283,7 @@ await sectie('Verwijderen met ongedaan maken', async () => {
   await rust(p, 250);
   await p.getByRole('button', { name: 'Deze en volgende' }).tap();
   ok('reeks: deze en volgende weg', await tot(p, (d) => d.events.filter((e) => e.title === 'Zwemles').length === 1));
-  await p.getByRole('button', { name: 'Ongedaan maken' }).tap();
+  await ongedaan(p);
   const na = await tot(p, (d) => d.events.filter((e) => e.title === 'Zwemles').length === voor.length);
   const reeksen = new Set((await data(p)).events.filter((e) => e.title === 'Zwemles').map((e) => e.series?.id));
   ok('reeks: alles terug, nog steeds één reeks', na && reeksen.size === 1 && [...reeksen][0]);
@@ -311,7 +297,7 @@ await sectie('Verwijderen met ongedaan maken', async () => {
   await rust(p);
   await p.getByRole('button', { name: 'Verwijderen', exact: true }).tap();
   ok('taak: weg', await tot(p, (d) => !d.tasks.some((t) => t.title === 'Tandarts afspreken')));
-  await p.getByRole('button', { name: 'Ongedaan maken' }).tap();
+  await ongedaan(p);
   ok('taak: terug', await tot(p, (d) => d.tasks.some((t) => t.title === 'Tandarts afspreken')));
   await wachtOpMelding(p);
 
@@ -322,7 +308,7 @@ await sectie('Verwijderen met ongedaan maken', async () => {
   await rust(p);
   await p.getByRole('button', { name: 'Verwijderen', exact: true }).tap();
   ok('contact: weg', await tot(p, (d) => !d.contacts.some((c) => c.name === 'Sem Bakker')));
-  await p.getByRole('button', { name: 'Ongedaan maken' }).tap();
+  await ongedaan(p);
   const sem = await tot(p, (d) => d.contacts.some((c) => c.name === 'Sem Bakker'));
   ok('contact: terug, met de ouders', sem && (await data(p)).contacts.find((c) => c.name === 'Sem Bakker').parents.length === 1);
   await context.close();
@@ -340,13 +326,13 @@ await sectie('Vegen op taken en boodschappen', async () => {
   v = await vakje(p.locator('.swipe', { hasText: 'Aanmelden ouderavond' }));
   await veeg(cdp, v.links, v.y, v.links + 200);
   ok('naar rechts: taak klaar', await tot(p, (d) => d.tasks.find((t) => t.title === 'Aanmelden ouderavond')?.done));
-  await p.getByRole('button', { name: 'Ongedaan maken' }).tap();
+  await ongedaan(p);
   ok('en weer open met ongedaan maken', await tot(p, (d) => !d.tasks.find((t) => t.title === 'Aanmelden ouderavond').done));
   await wachtOpMelding(p);
   v = await vakje(p.locator('.swipe', { hasText: 'Tandarts afspreken' }));
   await veeg(cdp, v.rechts, v.y, v.rechts - 210);
   ok('naar links: taak weg', await tot(p, (d) => !d.tasks.some((t) => t.title === 'Tandarts afspreken')));
-  await p.getByRole('button', { name: 'Ongedaan maken' }).tap();
+  await ongedaan(p);
   ok('en terug met ongedaan maken', await tot(p, (d) => d.tasks.some((t) => t.title === 'Tandarts afspreken')));
   await wachtOpMelding(p);
 
@@ -430,11 +416,16 @@ await sectie('Formulieren: Meer opties en oppasfilter', async () => {
   await p.getByRole('button', { name: 'Alle opties' }).tap();
   await p.waitForSelector('#ev-title');
   await rust(p);
-  ok('nieuw leeg item: Meer opties is dicht', (await p.locator('.more__toggle').getAttribute('aria-expanded')) === 'false');
-  ok('en laat zien wat erachter zit', (await p.locator('.more__preview').innerText()).includes('Soort'));
-  await p.locator('.more__toggle').tap();
-  await rust(p, 250);
-  ok('openen toont de soort', (await p.getByText('Peuterspeelzaal').count()) > 0);
+  ok('na "Alle opties" staan alle opties meteen open', (await p.locator('.more__toggle').getAttribute('aria-expanded')) === 'true');
+  ok('met de soorten zichtbaar, ook Sport', (await p.getByText('Peuterspeelzaal').count()) > 0 && (await p.locator('button.pick', { hasText: 'Sport' }).count()) === 1);
+  await p.keyboard.press('Escape');
+  await rust(p);
+
+  await open(p, `/?date=${morgen}`);
+  await p.getByRole('button', { name: 'Item', exact: false }).first().tap();
+  await p.waitForSelector('#ev-title');
+  await rust(p);
+  ok('een nieuw item rechtstreeks uit de agenda begint nog wel dicht', (await p.locator('.more__toggle').getAttribute('aria-expanded')) === 'false');
   await p.keyboard.press('Escape');
   await rust(p);
 
@@ -606,6 +597,201 @@ await sectie('Bonnetjes: garantie bij Regelen', async () => {
   await rust(p, 400);
   ok('Geen klachten haalt het van de lijst', (await p.locator('.actrow', { hasText: 'Garantie Airfryer' }).count()) === 0);
   ok('en onthoudt dat op de server', await tot(p, (d) => !d.receiptAlerts.some((a) => a.id === 'bijna')));
+  await context.close();
+});
+
+// ============================================================================
+await sectie('Werkagenda: instellingen', async () => {
+  const { context, page: p } = await toestel();
+  await open(p);
+  await p.locator('.gezinbtn').first().tap();
+  await rust(p);
+  await p.locator('.rowlink', { hasText: 'Instellingen' }).tap();
+  await p.waitForSelector('#werk-reis');
+  ok('de werkagenda heeft een eigen blok met de standaardwaarden', (await p.locator('#werk-reis').inputValue()) === '45' && (await p.locator('#werk-vroeg-uur, [aria-label="Vroeg weg voor, uur"]').first().inputValue()) === '08');
+  await p.locator('#werk-reis').selectOption('60');
+  const bewaard = await tot(p, (d) => d.settings.werk?.travelMin === 60 && d.settings.werk?.earlyBefore === '08:00');
+  ok('een andere reistijd wordt bewaard, met de rest erbij', bewaard);
+
+  // Wat de server zelf bijhoudt, kan de app niet overschrijven.
+  await p.request.post(`${B}/api/settings`, { data: { readUsage: { date: '2000-01-01', count: 0 }, lastReminderDate: '2000-01-01', reminderHour: 20 } });
+  const na = (await data(p)).settings;
+  ok('instellingen: alleen wat je in de app instelt wordt bewaard', na.reminderHour === 20 && na.readUsage?.date !== '2000-01-01' && na.lastReminderDate !== '2000-01-01');
+  await p.request.post(`${B}/api/settings`, { data: { reminderHour: 19 } });
+  await context.close();
+});
+
+// ============================================================================
+await sectie('Feestdagen en verjaardagen', async () => {
+  const { context, page: p } = await toestel();
+  await open(p, '/?date=2026-12-25');
+  ok('Eerste Kerstdag staat bij de dag, als feestdag', (await p.locator('.banner--feestdag').first().innerText()).includes('Eerste Kerstdag'));
+  ok('in het maandoverzicht: kerstdagen als feestdag, kerstavond als gezinsdag', (await p.locator('.day--feestdag:not(.day--outside)').count()) === 2 && (await p.locator('.day--gezinsdag:not(.day--outside)').count()) === 3);
+  await open(p, '/?date=2026-12-24');
+  ok('Kerstavond is een zachtere gezinsdag', (await p.locator('.banner--gezinsdag').first().innerText()).includes('Kerstavond'));
+  await open(p, '/?date=2026-06-21');
+  ok('Vaderdag 2026 is op 21 juni', (await p.locator('.banner--gezinsdag').first().innerText()).includes('Vaderdag'));
+
+  // Een verjaardag met geboortejaar: hoe oud wordt iemand.
+  await p.request.post(`${B}/api/contacts`, { data: { name: 'Oma Test', kind: 'overig', birthday: `1952-${morgen.slice(5)}`, parents: [] } });
+  await open(p, `/?date=${morgen}`);
+  const jaren = Number(morgen.slice(0, 4)) - 1952;
+  ok(`bij de dag: Oma Test is jarig en wordt ${jaren}`, (await p.locator('.banner--info', { hasText: 'Oma Test' }).first().innerText()).includes(`wordt ${jaren}`));
+  await tab(p, 'Mensen');
+  ok('bij de contacten staat dezelfde leeftijd', (await p.locator('.card', { hasText: 'Oma Test' }).first().innerText()).includes(`wordt ${jaren}`));
+  await context.close();
+});
+
+// ============================================================================
+await sectie('Een item voor meer dan één persoon', async () => {
+  const { context, page: p } = await toestel();
+  await open(p);
+
+  // Snelinvoer: twee namen in de tekst.
+  await p.locator('.tabbar__add').tap();
+  await p.waitForSelector('#nieuw-tekst');
+  await p.locator('#nieuw-tekst').fill('Niels en Irene uitje zaterdag 14:00');
+  await rust(p, 300);
+  ok('de snelinvoer ziet beide namen', (await p.locator('.card .chip--niels').count()) > 0 && (await p.locator('.card .chip--irene').count()) > 0);
+  await p.getByRole('button', { name: 'Zet in agenda' }).tap();
+  ok('opgeslagen met Niels als eerste en Irene erbij', await tot(p, (d) => d.events.some((e) => e.title === 'Uitje' && e.person === 'niels' && JSON.stringify(e.others) === '["irene"]')));
+  await rust(p);
+
+  // Het formulier: Voor wie is meerkeuze.
+  await open(p, `/?date=${morgen}`);
+  await p.getByRole('button', { name: 'Item', exact: false }).first().tap();
+  await p.waitForSelector('#ev-title');
+  await p.locator('#ev-title').fill('Etentje');
+  const wie = p.getByRole('group', { name: 'Voor wie' });
+  await wie.getByRole('button', { name: 'Niels' }).tap();
+  await wie.getByRole('button', { name: 'Irene' }).tap();
+  ok('beide staan aan', (await wie.getByRole('button', { name: 'Niels' }).getAttribute('aria-pressed')) === 'true' && (await wie.getByRole('button', { name: 'Irene' }).getAttribute('aria-pressed')) === 'true');
+  await wie.getByRole('button', { name: 'Gezin' }).tap();
+  ok('Gezin zet de rest uit', (await wie.getByRole('button', { name: 'Irene' }).getAttribute('aria-pressed')) === 'false');
+  await wie.getByRole('button', { name: 'Niels' }).tap();
+  await wie.getByRole('button', { name: 'Irene' }).tap();
+  await p.getByRole('button', { name: 'Opslaan', exact: true }).tap();
+  ok('het formulier bewaart ook beide', await tot(p, (d) => d.events.some((e) => e.title === 'Etentje' && e.person === 'niels' && JSON.stringify(e.others) === '["irene"]')));
+  await rust(p);
+  ok('in de agenda staat "Niels en Irene" bij het item', (await p.locator('.event__meta', { hasText: 'Niels en Irene' }).count()) > 0);
+
+  // Filter op Irene vindt het item ook.
+  await p.locator('[title="Irene"]').first().tap();
+  await rust(p);
+  ok('het filter Irene toont ook items van Niels waar Irene bij zit', (await p.locator('.event__title', { hasText: 'Etentje' }).count()) === 1);
+
+  // Terug naar één persoon.
+  await p.locator('.event__open', { hasText: 'Etentje' }).tap();
+  await p.waitForSelector('#ev-title');
+  await p.getByRole('group', { name: 'Voor wie' }).getByRole('button', { name: 'Irene' }).tap();
+  await p.getByRole('button', { name: 'Opslaan', exact: true }).tap();
+  ok('Irene weer weghalen wist het op de server', await tot(p, (d) => d.events.some((e) => e.title === 'Etentje' && e.person === 'niels' && !e.others)));
+  await context.close();
+});
+
+// ============================================================================
+await sectie('Meeneem-suggesties uit een Parro-bericht', async () => {
+  const { context, page: p } = await toestel();
+  const datum = new Date(Date.now() + 4 * 86400000).toISOString().slice(0, 10);
+  await open(p, `/?date=${datum}`);
+  await p.waitForSelector('.suggest');
+  const tekst = await p.locator('.suggest__text').allTextContents();
+  ok('twee suggesties uit de tekst, niet uit de zin met "niet nodig"', JSON.stringify(tekst) === '["Gymschoenen","Bidon"]', JSON.stringify(tekst));
+  ok('er staat nog niets in het meeneem-lijstje', (await p.locator('.bringrow').count()) === 0);
+
+  await p.getByRole('button', { name: 'Gymschoenen meenemen' }).tap();
+  ok('Meenemen zet het in het lijstje', await tot(p, (d) => d.events.some((e) => e.title === 'Gymles groep 1/2' && e.bring.some((b) => b.text === 'Gymschoenen'))));
+  await rust(p);
+  ok('de suggestie is weg en het staat bij Meenemen', (await p.locator('.suggest__text').allTextContents()).join() === 'Bidon' && (await p.locator('.bringrow', { hasText: 'Gymschoenen' }).count()) === 1);
+
+  await p.getByRole('button', { name: 'Bidon niet nodig' }).tap();
+  ok('Niet nodig onthoudt de keuze op het item', await tot(p, (d) => d.events.some((e) => e.title === 'Gymles groep 1/2' && e.suggestionsOff?.includes('bidon') && !e.bring.some((b) => b.text === 'Bidon'))));
+  await rust(p);
+  ok('geen suggesties meer, ook niet na opnieuw openen', (await p.locator('.suggest').count()) === 0);
+  await open(p, `/?date=${datum}`);
+  await p.waitForSelector('.event__title', { hasText: 'Gymles' });
+  await rust(p);
+  ok('ook na herladen blijft het weg', (await p.locator('.suggest').count()) === 0);
+
+  // Eigen items en andere dagen krijgen nooit een voorstel.
+  await open(p, `/?date=${morgen}`);
+  await rust(p);
+  ok('geen suggesties bij eigen items', (await p.locator('.suggest').count()) === 0);
+  await context.close();
+});
+
+// ============================================================================
+await sectie('Uitlezen uit foto of tekst', async () => {
+  const { context, page: p } = await toestel();
+  await open(p);
+
+  // De ingang staat bij Nieuw, en alleen als de sleutel is ingesteld (de testserver doet dat).
+  await p.locator('.tabbar__add').tap();
+  await p.waitForSelector('#nieuw-tekst');
+  await p.getByRole('button', { name: 'Uitlezen uit foto of tekst' }).tap();
+  await p.waitForSelector('#lees-tekst');
+  ok('"Lees uit" is uit zolang er niets is gekozen', await p.getByRole('button', { name: 'Lees uit' }).isDisabled());
+  ok('de privacy-regel staat erbij', (await p.locator('.lees__privacy').innerText()).includes('Anthropic'));
+
+  // Een mail als tekst.
+  await p.locator('#lees-tekst').fill('Mail van het zwembad: de zwemles is elke dinsdag om 16:15.');
+  await p.getByRole('button', { name: 'Lees uit' }).tap();
+  await p.waitForSelector('.lees__card');
+  const kaarten = await p.locator('.lees__card strong').allInnerTexts();
+  ok('een afspraak en een taak als voorstel', JSON.stringify(kaarten) === '["Zwemles","Diploma-formulier inleveren"]', JSON.stringify(kaarten));
+  ok('de toelichting van het model staat erbij', (await p.locator('.signalnote').innerText()).includes('Het examen staat niet in de mail'));
+  ok('de reeks staat op de kaart', (await p.locator('.lees__card').first().innerText()).includes('Elke week'));
+  ok('niets is bewaard voordat jij het doet', !(await data(p)).events.some((e) => e.bring.some((b) => b.text === 'Zwembroek')));
+
+  // De taak: wie, en direct op Regelen.
+  await p.locator('.lees__card', { hasText: 'Diploma-formulier' }).getByRole('button', { name: 'Irene' }).tap();
+  await p.locator('.lees__card', { hasText: 'Diploma-formulier' }).getByRole('button', { name: 'Zet op Regelen' }).tap();
+  ok('de taak staat bij Regelen met Irene en Matthijs', await tot(p, (d) => d.tasks.some((t) => t.title === 'Diploma-formulier inleveren' && t.owner === 'irene' && t.kid === 'matthijs')));
+  await rust(p);
+  ok('de kaart zegt "Bewaard"', (await p.locator('.lees__card', { hasText: 'Diploma-formulier' }).innerText()).includes('Bewaard'));
+
+  // De afspraak: het gewone formulier, vooraf ingevuld, met de reeks.
+  await p.locator('.lees__card', { hasText: 'Zwemles' }).getByRole('button', { name: 'Bekijken en bewaren' }).tap();
+  await p.waitForSelector('#ev-title');
+  ok('titel en tijd zijn ingevuld', (await p.locator('#ev-title').inputValue()) === 'Zwemles');
+  ok('"Elke week" staat al aan', (await p.getByRole('button', { name: 'Elke week' }).getAttribute('aria-pressed')) === 'true');
+  ok('meenemen is overgenomen', (await p.locator('.bringrow, .chip', { hasText: 'Zwembroek' }).count()) > 0 || (await p.locator('body').innerText()).includes('Zwembroek'));
+  await p.getByRole('button', { name: /keer inplannen/ }).tap();
+  ok('de hele reeks is ingepland, voor Matthijs, als sport', await tot(p, (d) => d.events.filter((e) => e.title === 'Zwemles' && e.person === 'matthijs' && e.category === 'sport' && e.time === '16:15' && e.bring.some((b) => b.text === 'Zwembroek')).length >= 9));
+  await rust(p);
+  ok('terug in de lijst staat de afspraak als bewaard', (await p.locator('.lees__card', { hasText: 'Zwemles' }).innerText()).includes('Bewaard'));
+
+  // Een foto van een bon.
+  await p.getByRole('button', { name: 'Opnieuw' }).tap();
+  await p.waitForSelector('#lees-tekst');
+  ok('"Opnieuw" bewaart wat je al had ingevoerd', (await p.locator('#lees-tekst').inputValue()).includes('zwembad'));
+  await p.locator('#lees-tekst').fill('');
+  await p.locator('.modal input[type=file]').setInputFiles({ name: 'bon.png', mimeType: 'image/png', buffer: pngBuffer(900, 1200) });
+  await p.waitForSelector('.modal .filetile img');
+  await p.getByRole('button', { name: 'Lees uit' }).tap();
+  await p.waitForSelector('.lees__card');
+  ok('de foto geeft een bonnetje als voorstel', (await p.locator('.lees__card').first().innerText()).includes('Wasmachine'));
+  await p.getByRole('button', { name: 'Bekijken en bewaren' }).tap();
+  await p.waitForSelector('.modal');
+  ok('het bonnetje is ingevuld en heeft de foto erbij', (await p.locator('.modal input[value="Wasmachine"]').count()) === 1 && (await p.locator('.modal .filetile img').count()) === 1);
+  await p.getByRole('button', { name: 'Opslaan', exact: true }).tap();
+  const bonnen = async () => (await (await p.request.get(`${B}/api/receipts`)).json()).receipts;
+  const einde = Date.now() + 6000;
+  let wasmachine;
+  while (Date.now() < einde && !wasmachine) {
+    wasmachine = (await bonnen()).find((r) => r.title === 'Wasmachine');
+    if (!wasmachine) await p.waitForTimeout(150);
+  }
+  ok('bonnetje bewaard met bedrag, garantie en foto', Boolean(wasmachine) && wasmachine.amountCents === 54950 && wasmachine.warrantyMonths === 24 && wasmachine.store === 'Coolblue' && wasmachine.files.length === 1);
+
+  // Een fout van de dienst geeft een rustige melding, geen kapot scherm.
+  await p.getByRole('button', { name: 'Opnieuw' }).tap();
+  await p.waitForSelector('#lees-tekst');
+  await p.locator('#lees-tekst').fill('dit is kapot');
+  await p.getByRole('button', { name: 'Lees uit' }).tap();
+  await p.waitForSelector('.bon__problem');
+  ok('een fout bij de dienst wordt gemeld', (await p.locator('.bon__problem').innerText()).includes('De uitleesdienst gaf een fout (500).'));
+  ok('en je kunt het opnieuw proberen', await p.getByRole('button', { name: 'Lees uit' }).isEnabled());
   await context.close();
 });
 

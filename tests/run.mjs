@@ -7,6 +7,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const files = [
   'tests/ics.test.ts',
   'tests/agenda.test.ts',
+  'tests/werkagenda.test.ts',
+  'tests/feestdagen.test.ts',
+  'tests/people.test.ts',
   'tests/dates.test.ts',
   'tests/phone.test.ts',
   'tests/prep.test.ts',
@@ -19,6 +22,8 @@ const files = [
   'tests/receipt-files.test.ts',
   'tests/image.test.ts',
   'tests/verjaardagen.test.ts',
+  'tests/suggesties.test.ts',
+  'tests/lezen.test.ts',
   'tests/quickparse.test.ts',
   'tests/series.test.ts',
   'tests/signals.test.ts',

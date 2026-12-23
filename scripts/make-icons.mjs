@@ -8,38 +8,18 @@
  * Playwright moet geïnstalleerd zijn (`npm i -g playwright`), net als voor `npm run test:e2e`.
  */
 import { build } from 'esbuild';
-import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { mkdirSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { launchChromium } from './browser.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = join(ROOT, 'public');
 const NAVY = '#1E3A5F';
 
 // ---------------------------------------------------------------- playwright
-let chromium;
-try {
-  ({ chromium } = await import('playwright'));
-} catch {
-  const global = process.env.NODE_PATH?.split(':').find((p) => existsSync(join(p, 'playwright')));
-  if (!global) {
-    console.error('Playwright ontbreekt. Installeer met: npm i -g playwright');
-    process.exit(1);
-  }
-  ({ chromium } = await import(join(global, 'playwright', 'index.mjs')));
-}
-
-function browserPad() {
-  if (process.env.CHROMIUM_PATH) return process.env.CHROMIUM_PATH;
-  const root = process.env.PLAYWRIGHT_BROWSERS_PATH;
-  if (!root || !existsSync(root)) return undefined;
-  const map = readdirSync(root).find((d) => d.startsWith('chromium-'));
-  const pad = map && join(root, map, 'chrome-linux', 'chrome');
-  return pad && existsSync(pad) ? pad : undefined;
-}
-
 // ------------------------------------------------------- de dieren als svg
 const work = join(tmpdir(), 'familieplanner-icons');
 mkdirSync(work, { recursive: true });
@@ -103,7 +83,7 @@ const doelen = [
   ['icon-512-maskable.png', 512, 0.84, false],
 ];
 
-const browser = await chromium.launch({ executablePath: browserPad() });
+const browser = await launchChromium();
 for (const [naam, size, schaal, hoeken] of doelen) {
   const page = await browser.newPage({ viewport: { width: size, height: size }, deviceScaleFactor: 1 });
   await page.setContent(pagina(size, schaal, hoeken));

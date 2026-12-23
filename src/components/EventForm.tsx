@@ -3,7 +3,6 @@ import type {
   BringItem,
   CalendarEvent,
   Category,
-  PersonId,
   SitterDetails,
 } from '../../shared/types';
 import { CATEGORY_LABEL, SERIES_SHARED_FIELDS } from '../../shared/types';
@@ -15,22 +14,15 @@ import { Modal } from './Modal';
 import { LEGE_OPPAS, SitterFields } from './SitterFields';
 import { MoreOptions } from './MoreOptions';
 import { TimeField } from './TimeField';
-import { ChipPicker, type ChipOption } from './ChipPicker';
+import { ChipMultiPicker, ChipPicker, type ChipOption } from './ChipPicker';
+import { peopleOf, togglePerson } from '../../shared/people';
 import { CATEGORY_ICON } from './EventBody';
 import { useData, useStore } from '../lib/store';
+import { PERSON_CHIPS } from '../lib/chips';
 import { Icon } from './Icon';
 
-const PERSON_OPTIONS: ChipOption<PersonId>[] = [
-  { value: 'matthijs', label: 'Matthijs', modifier: 'matthijs', avatar: 'matthijs' },
-  { value: 'amelie', label: 'Amélie', modifier: 'amelie', avatar: 'amelie' },
-  { value: 'lotte', label: 'Lotte', modifier: 'lotte', avatar: 'lotte' },
-  { value: 'gezin', label: 'Gezin', avatar: 'gezin' },
-  { value: 'niels', label: 'Niels', modifier: 'ouder', avatar: 'niels' },
-  { value: 'irene', label: 'Irene', modifier: 'ouder', avatar: 'irene' },
-];
-
 const CATEGORY_OPTIONS: ChipOption<Category>[] = (
-  ['school', 'psz', 'opvang', 'oppas', 'weg', 'afspraak', 'verjaardag', 'vrij', 'anders'] as Category[]
+  ['school', 'psz', 'opvang', 'sport', 'oppas', 'weg', 'afspraak', 'verjaardag', 'vrij', 'anders'] as Category[]
 ).map((c) => ({ value: c, label: CATEGORY_LABEL[c], icon: CATEGORY_ICON[c] }));
 
 const STANDAARD_TIJDEN = ['08:30', '12:00', '15:00', '18:00'];
@@ -62,10 +54,19 @@ export function EventForm({
   initial,
   date,
   onClose,
+  expanded = false,
+  repeat,
+  onSaved,
 }: {
   initial?: CalendarEvent;
   date: string;
   onClose: () => void;
+  /** Alle opties meteen open, bijvoorbeeld na "Alle opties" bij Nieuw. */
+  expanded?: boolean;
+  /** Een nieuw item dat al herhaalt, bijvoorbeeld een zwemles uit een uitgelezen mail. */
+  repeat?: { interval: 1 | 2; until: string };
+  /** Na het opslaan, vóór het sluiten. Niet bij annuleren of verwijderen. */
+  onSaved?: () => void;
 }) {
   const {
     saveEvent,
@@ -83,12 +84,13 @@ export function EventForm({
 
   // Reeksen: bij een nieuw item kiezen of het herhaalt, bij een bestaande keer
   // of een wijziging alleen voor deze keer geldt of ook voor de volgende.
-  const [herhaal, setHerhaal] = useState<0 | 1 | 2>(0);
-  const [tot, setTot] = useState(() => addDays(initial?.date ?? date, 7 * 13));
+  const [herhaal, setHerhaal] = useState<0 | 1 | 2>(repeat?.interval ?? 0);
+  const [tot, setTot] = useState(() => repeat?.until ?? addDays(initial?.date ?? date, 7 * 13));
   const [bereik, setBereik] = useState<'deze' | 'volgende'>('deze');
   const [verwijderKeuze, setVerwijderKeuze] = useState(false);
   // De minder gebruikte velden staan dicht, tenzij er al iets in staat.
   const [meerOpen, setMeerOpen] = useState(() => {
+    if (expanded) return true;
     const d: Partial<CalendarEvent> = initial ?? {};
     if (d.source === 'parro' || d.source === 'agenda') return Boolean(d.notes);
     return Boolean((d.category && d.category !== 'anders') || d.notes || d.sitter || d.reminder === false);
@@ -102,7 +104,7 @@ export function EventForm({
   /** Is er iets veranderd dat voor de hele reeks geldt (titel, tijd, wie...)? */
   const gedeeldGewijzigd =
     Boolean(reeks) &&
-    SERIES_SHARED_FIELDS.some((veld) => veld !== 'allDay' && (draft[veld] ?? '') !== (initial?.[veld] ?? ''));
+    SERIES_SHARED_FIELDS.some((veld) => veld !== 'allDay' && JSON.stringify(draft[veld] ?? '') !== JSON.stringify(initial?.[veld] ?? ''));
   // Uit Parro of een gekoppelde agenda: de bron bepaalt titel, datum en tijd.
   const isParro = draft.source === 'parro' || draft.source === 'agenda';
   const isSitter = draft.category === 'oppas';
@@ -118,7 +120,8 @@ export function EventForm({
       .join(' · ') || 'Soort, herhalen, notitie';
   const heeftTijd = Boolean(draft.time);
   const isAway = draft.category === 'weg';
-  const awayWithoutParent = isAway && draft.person !== 'niels' && draft.person !== 'irene';
+  const awayWithoutParent =
+    isAway && !peopleOf({ person: draft.person ?? 'gezin', others: draft.others }).some((p) => p === 'niels' || p === 'irene');
 
   // Terwijl je invult: botst dit met wat de ander al heeft aangegeven?
   const warnings = useAwayWarnings(draft);
@@ -186,6 +189,7 @@ export function EventForm({
           setNotice(`Opgeslagen. Allebei weg ${spanLabel(warnings[0].window)} staat nu bij Regelen.`);
         }
       }
+      onSaved?.();
       onClose();
     } catch {
       // Foutmelding komt uit de store.
@@ -390,11 +394,14 @@ export function EventForm({
           </p>
         ))}
 
-        <ChipPicker
+        <ChipMultiPicker
           label="Voor wie"
-          value={draft.person ?? 'gezin'}
-          options={PERSON_OPTIONS}
-          onChange={(v) => set('person', v)}
+          hint="meer dan één mag"
+          values={peopleOf({ person: draft.person ?? 'gezin', others: draft.others })}
+          options={PERSON_CHIPS}
+          onToggle={(id) =>
+            setDraft((d) => ({ ...d, ...togglePerson({ person: d.person ?? 'gezin', others: d.others }, id) }))
+          }
         />
 
         <div className="field">

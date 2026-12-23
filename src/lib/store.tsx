@@ -15,6 +15,7 @@ import type {
   Contact,
   Decisions,
   Meal,
+  PackItem,
   PickupOverride,
   PickupRule,
   Receipt,
@@ -25,6 +26,8 @@ import type {
   NewSignalDecision,
   SignalDecision,
   Task,
+  Trip,
+  TripItem,
 } from '../../shared/types';
 import { restoreItems, saveEvent, saveReceipt as saveReceiptRule, saveTask } from '../../shared/rules';
 import { todayInNl } from '../../shared/dates';
@@ -89,6 +92,18 @@ interface StoreValue {
   deleteShopping: (id: string) => Promise<void>;
   clearDoneShopping: () => Promise<void>;
   saveMeal: (meal: Meal) => Promise<void>;
+  savePackItem: (item: Partial<PackItem>) => Promise<void>;
+  deletePackItem: (id: string) => Promise<void>;
+  markPackItemBought: (id: string) => Promise<void>;
+  /** Zet de startlijst uit de Excel in de masterlijst; geeft het aantal nieuwe items. */
+  seedPackItems: () => Promise<number>;
+  /** Maakt een reis met een automatisch gevulde paklijst; geeft het id van de nieuwe reis. */
+  createTrip: (trip: Partial<Trip>) => Promise<string>;
+  updateTrip: (trip: Partial<Trip>) => Promise<void>;
+  deleteTrip: (id: string) => Promise<void>;
+  toggleTripItem: (tripId: string, itemId: string) => Promise<void>;
+  saveTripItem: (tripId: string, item: Partial<TripItem>, saveToMaster?: boolean) => Promise<void>;
+  deleteTripItem: (tripId: string, itemId: string) => Promise<void>;
   saveSettings: (settings: Partial<Settings>) => Promise<void>;
   saveTask: (task: Partial<Task>) => Promise<void>;
   /** Met `quiet` verschijnt er geen melding om het terug te zetten (voor een opruimactie van de app zelf). */
@@ -108,9 +123,16 @@ interface StoreValue {
 
 const StoreContext = createContext<StoreValue | null>(null);
 
-/** Oudere opgeslagen standen en servers kennen nog geen taken of besluiten. */
+/** Oudere opgeslagen standen en servers kennen nog geen taken, besluiten of paklijsten. */
 function normalize(d: DataResponse): DataResponse {
-  return { ...d, tasks: d.tasks ?? [], decisions: d.decisions ?? {}, receiptAlerts: d.receiptAlerts ?? [] };
+  return {
+    ...d,
+    tasks: d.tasks ?? [],
+    decisions: d.decisions ?? {},
+    receiptAlerts: d.receiptAlerts ?? [],
+    packItems: d.packItems ?? [],
+    trips: d.trips ?? [],
+  };
 }
 
 const uuid = () => crypto.randomUUID();
@@ -574,6 +596,105 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           apply: (r) => ({ meals: r.meals }),
         }),
 
+      savePackItem: (item) =>
+        mutate({
+          keys: ['packItems'],
+          request: () => api.post<{ packItems: PackItem[] }>('pack-items', item),
+          apply: (r) => ({ packItems: r.packItems }),
+        }),
+
+      deletePackItem: (id) =>
+        mutate({
+          keys: ['packItems'],
+          optimistic: (d) => ({ packItems: d.packItems.filter((i) => i.id !== id) }),
+          request: () => api.del<{ packItems: PackItem[] }>(`pack-items/${id}`),
+          apply: (r) => ({ packItems: r.packItems }),
+        }),
+
+      markPackItemBought: (id) =>
+        mutate({
+          keys: ['packItems'],
+          request: () => api.post<{ packItems: PackItem[] }>(`pack-items/${id}/bought`),
+          apply: (r) => ({ packItems: r.packItems }),
+        }),
+
+      seedPackItems: async () => {
+        let added = 0;
+        await mutate({
+          keys: ['packItems'],
+          request: async () => {
+            const r = await api.post<{ packItems: PackItem[]; added: number }>('pack-items/seed');
+            added = r.added;
+            return r;
+          },
+          apply: (r) => ({ packItems: r.packItems }),
+        });
+        return added;
+      },
+
+      createTrip: async (trip) => {
+        let created = '';
+        await mutate({
+          keys: ['trips'],
+          request: async () => {
+            const r = await api.post<{ trips: Trip[]; created: string }>('trips', trip);
+            created = r.created;
+            return r;
+          },
+          apply: (r) => ({ trips: r.trips }),
+        });
+        return created;
+      },
+
+      updateTrip: (trip) =>
+        mutate({
+          keys: ['trips'],
+          request: () => api.post<{ trips: Trip[] }>('trips', trip),
+          apply: (r) => ({ trips: r.trips }),
+        }),
+
+      deleteTrip: (id) =>
+        mutate({
+          keys: ['trips'],
+          optimistic: (d) => ({ trips: d.trips.filter((t) => t.id !== id) }),
+          request: () => api.del<{ trips: Trip[] }>(`trips/${id}`),
+          apply: (r) => ({ trips: r.trips }),
+        }),
+
+      // Afvinken moet direct voelen, ook met slecht bereik op de camping.
+      toggleTripItem: (tripId, itemId) =>
+        mutate({
+          keys: ['trips'],
+          optimistic: (d) => ({
+            trips: d.trips.map((t) =>
+              t.id !== tripId
+                ? t
+                : { ...t, items: t.items.map((i) => (i.id === itemId ? { ...i, packed: !i.packed } : i)) },
+            ),
+          }),
+          request: () => api.post<{ trips: Trip[] }>(`trips/${tripId}/items/${itemId}/toggle`),
+          apply: (r) => ({ trips: r.trips }),
+        }),
+
+      saveTripItem: (tripId, item, saveToMaster) =>
+        mutate({
+          keys: ['trips', 'packItems'],
+          request: () => api.post<{ trips: Trip[]; packItems?: PackItem[] }>(`trips/${tripId}/items`, { ...item, saveToMaster }),
+          apply: (r) => ({ trips: r.trips, ...(r.packItems ? { packItems: r.packItems } : {}) }),
+        }),
+
+      deleteTripItem: (tripId, itemId) =>
+        mutate({
+          keys: ['trips'],
+          optimistic: (d) => ({
+            trips: d.trips.map((t) =>
+              t.id !== tripId ? t : { ...t, items: t.items.filter((i) => i.id !== itemId) },
+            ),
+          }),
+          request: () => api.del<{ trips: Trip[] }>(`trips/${tripId}/items/${itemId}`),
+          apply: (r) => ({ trips: r.trips }),
+        }),
+
       saveSettings: (settings) =>
         mutate({
           keys: ['settings'],
@@ -724,6 +845,8 @@ export function useData(): AppData & Pick<DataResponse, 'push' | 'parroConfigure
       pickupOverrides: [],
       shopping: [],
       meals: [],
+      packItems: [],
+      trips: [],
       settings: { reminderHour: 19 },
       tasks: [],
       decisions: {},

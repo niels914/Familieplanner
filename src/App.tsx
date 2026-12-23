@@ -13,6 +13,7 @@ import { MensenView } from './views/MensenView';
 import { GezinView } from './views/GezinView';
 import { PickupView } from './views/PickupView';
 import { BonnetjesView } from './views/BonnetjesView';
+import { PackingView } from './views/PackingView';
 import { SettingsView } from './views/SettingsView';
 import { NewSheet } from './components/NewSheet';
 import { EventForm } from './components/EventForm';
@@ -36,6 +37,7 @@ const TABS: Array<{ id: View; label: string; icon: IconName } | 'nieuw'> = [
 const SIDEBAR = TABS.filter((t) => t !== 'nieuw');
 const SIDEBAR_MORE: Array<{ id: View; label: string; icon: IconName }> = [
   { id: 'brengen', label: 'Breng & haal', icon: 'auto' },
+  { id: 'paklijst', label: 'Paklijst', icon: 'koffer' },
   { id: 'bonnetjes', label: 'Bonnetjes', icon: 'bon' },
   { id: 'instellingen', label: 'Instellingen', icon: 'instellingen' },
 ];
@@ -74,14 +76,20 @@ function Shell({ onLogout }: { onLogout: () => void }) {
   const [taskId, setTaskId] = useState<string | null>(null);
   const [editing, setEditing] = useState<CalendarEvent | null>(null);
   const [receiptId, setReceiptId] = useState<string | null>(null);
+  const [tripId, setTripId] = useState<string | null>(null);
 
-  // Een melding kan een datum meegeven: /?date=2026-09-03
+  // Een melding kan een datum meegeven (/?date=2026-09-03) of een reis (/?trip=ID).
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const param = params.get('date');
     if (param && /^\d{4}-\d{2}-\d{2}$/.test(param)) {
       setSelected(param);
       setView('agenda');
+      window.history.replaceState({}, '', window.location.pathname);
+    } else if (params.get('trip')) {
+      // De avondmelding over een reis die nog ingepakt moet worden opent die paklijst.
+      setTripId(params.get('trip'));
+      setView('paklijst');
       window.history.replaceState({}, '', window.location.pathname);
     } else if (params.get('view') === 'bonnetjes') {
       // De melding over een garantie opent het scherm met bonnetjes.
@@ -128,7 +136,8 @@ function Shell({ onLogout }: { onLogout: () => void }) {
   );
 
   const openTask = taskId ? tasks.find((t) => t.id === taskId) : undefined;
-  const inGezin = view === 'gezin' || view === 'brengen' || view === 'bonnetjes' || view === 'instellingen';
+  const inGezin =
+    view === 'gezin' || view === 'brengen' || view === 'bonnetjes' || view === 'paklijst' || view === 'instellingen';
 
   return (
     <NavContext.Provider value={nav}>
@@ -218,6 +227,7 @@ function Shell({ onLogout }: { onLogout: () => void }) {
               {view === 'gezin' && <GezinView />}
               {view === 'brengen' && <PickupView />}
               {view === 'bonnetjes' && <BonnetjesView />}
+              {view === 'paklijst' && <PackingView initialTripId={tripId} />}
               {view === 'instellingen' && <SettingsView onLogout={onLogout} />}
             </div>
           )}

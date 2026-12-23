@@ -1,7 +1,8 @@
 import type { Config } from '@netlify/functions';
-import type { CalendarEvent, Contact, Receipt, Settings } from '../../shared/types';
+import type { CalendarEvent, Contact, Receipt, Settings, Trip } from '../../shared/types';
 import { addDays, hourInNl, todayInNl } from '../../shared/dates';
 import { feestdagenOp, feestdagNamen } from '../../shared/feestdagen';
+import { tripReminderLine } from '../../shared/packing';
 import { dueGiftReminders, giftLine } from '../../shared/verjaardagen';
 import { alertLine, dueReminders } from '../../shared/warranty';
 import { bouwHerinnering } from '../lib/reminder';
@@ -32,6 +33,10 @@ export default async function handler(): Promise<Response> {
   // Garanties en retourtermijnen die bijna aflopen, elk hoogstens één keer.
   const receipts = await read<Receipt[]>('receipts');
   const due = dueReminders(receipts, today);
+  // Reizen die morgen vertrekken en nog niet helemaal ingepakt zijn.
+  const trips = (await read<Trip[]>('trips')).filter((t) => t.startDate === tomorrow);
+  const tripLines = trips.map((t) => tripReminderLine(t)).filter((l): l is string => l !== null);
+  const unpackedTrip = trips.find((t) => t.items.some((i) => !i.packed));
   // Een verjaardag binnen drie weken waar nog geen cadeau-herinnering voor is geweest.
   const contacts = await read<Contact[]>('contacts');
   const gifts = dueGiftReminders(contacts, today);
@@ -39,6 +44,7 @@ export default async function handler(): Promise<Response> {
   const payload = bouwHerinnering(events, tomorrow, due.map(alertLine), {
     feestdag: feestdagen.length > 0 ? feestdagNamen(feestdagen) : undefined,
     cadeauRegels: gifts.map(giftLine),
+    reis: unpackedTrip ? { id: unpackedTrip.id, regels: tripLines } : undefined,
   });
 
   if (!payload) {

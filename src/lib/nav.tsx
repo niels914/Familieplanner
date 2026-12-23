@@ -15,6 +15,7 @@ export type View =
   | 'gezin'
   | 'brengen'
   | 'bonnetjes'
+  | 'paklijst'
   | 'instellingen';
 
 export type NewMode = 'agenda' | 'taak';

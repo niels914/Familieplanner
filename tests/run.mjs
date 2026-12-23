@@ -32,6 +32,7 @@ const files = [
   'tests/kv.test.ts',
   'tests/supabase-backend.test.ts',
   'tests/schema.test.ts',
+  'tests/packing.test.ts',
 ];
 
 // In de repo zelf bouwen (niet in een tijdelijke map), zodat de bundels hun

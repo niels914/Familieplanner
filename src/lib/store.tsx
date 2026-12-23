@@ -26,6 +26,7 @@ import type {
   SignalDecision,
   Task,
 } from '../../shared/types';
+import type { SharedItem } from '../../shared/gedeeld';
 import { restoreItems, saveEvent, saveReceipt as saveReceiptRule, saveTask } from '../../shared/rules';
 import { todayInNl } from '../../shared/dates';
 import { alertsFor } from '../../shared/warranty';
@@ -42,12 +43,14 @@ export interface DataResponse extends AppData {
   agendaFeeds: { id: AgendaFeedId; label: string }[];
   /** Garanties en retourtermijnen die bijna aflopen. Komt mee met het openen van de app. */
   receiptAlerts: ReceiptAlert[];
+  /** Gedeeld vanaf een telefoon en nog niet uitgelezen. */
+  inbox?: SharedItem[];
   /** De bonnetjes zelf: pas gevuld als het scherm Bonnetjes is geopend. */
   receipts?: Receipt[];
 }
 
 /** Terugkomen in de app ververst pas na zoveel milliseconden, niet bij elke blik. */
-const STALE_MS = 60_000;
+const STALE_MS = 20_000;
 
 interface StoreValue {
   data: DataResponse | null;
@@ -104,6 +107,8 @@ interface StoreValue {
   /** Garantie of retour als afgehandeld markeren; de melding verdwijnt dan. */
   markReceiptHandled: (id: string, kind: 'warranty' | 'return') => Promise<void>;
   uploadReceiptFile: (receiptId: string, name: string, blob: Blob) => Promise<void>;
+  /** Uitgelezen of niet nodig: haal het weg uit wat er klaarstaat. Met `undoable` kun je het terugzetten. */
+  dropShared: (ids: string[], undoable?: boolean) => Promise<void>;
 }
 
 const StoreContext = createContext<StoreValue | null>(null);
@@ -174,9 +179,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     void reload();
   }, [reload]);
 
-  // Terugkomen in de app: pas na een minuut opnieuw ophalen. Binnen die tijd is
-  // er niets te halen, en zo gaat er niet bij elke blik op de telefoon een
-  // verzoek de lucht in. Weer online komen ververst meteen.
+  // Terugkomen in de app: pas na twintig seconden opnieuw ophalen. Zo gaat er niet bij
+  // elke blik een verzoek de lucht in, en zie je wel meteen wat je net hebt gedeeld. Weer online komen ververst meteen.
   useEffect(() => {
     const onFocus = () => {
       if (document.visibilityState !== 'visible') return;
@@ -268,7 +272,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   /** Verwijderde items terugzetten, ongewijzigd, en dat meteen laten zien. */
   const restore = useCallback(
-    <K extends 'events' | 'tasks' | 'contacts' | 'shopping' | 'pickupOverrides' | 'receipts'>(
+    <K extends 'events' | 'tasks' | 'contacts' | 'shopping' | 'pickupOverrides' | 'receipts' | 'inbox'>(
       collection: K,
       items: DataResponse[K],
     ) => {
@@ -292,7 +296,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   /** Meld dat er iets is verwijderd, met een knop om het terug te zetten. */
   const offerUndo = useCallback(
-    <K extends 'events' | 'tasks' | 'contacts' | 'shopping' | 'pickupOverrides' | 'receipts'>(
+    <K extends 'events' | 'tasks' | 'contacts' | 'shopping' | 'pickupOverrides' | 'receipts' | 'inbox'>(
       text: string,
       collection: K,
       items: DataResponse[K],
@@ -694,6 +698,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
       uploadReceiptFile: (receiptId, name, blob) => api.upload(`receipts/${receiptId}/files/${name}`, blob),
 
+      dropShared: async (ids, undoable) => {
+        const weg = dataRef.current?.inbox?.filter((i) => ids.includes(i.id)) ?? [];
+        if (weg.length === 0) return;
+        await mutate({
+          keys: ['inbox'],
+          optimistic: (d) => ({ inbox: (d.inbox ?? []).filter((i) => !ids.includes(i.id)) }),
+          request: async () => {
+            for (const i of weg) await api.del(`inbox/${i.id}`);
+          },
+          apply: () => ({ inbox: (dataRef.current?.inbox ?? []).filter((i) => !ids.includes(i.id)) }),
+        });
+        if (undoable) offerUndo('Weggehaald', 'inbox', weg);
+      },
+
       syncAgenda: async () => {
         const r = await api.post<{ message: string; events: CalendarEvent[] }>('agenda');
         patch({ events: r.events });
@@ -714,7 +732,7 @@ export function useStore(): StoreValue {
 }
 
 /** Handige, altijd-gevulde weergave van de data. */
-export function useData(): AppData & Pick<DataResponse, 'push' | 'parroConfigured' | 'readConfigured' | 'agendaFeeds' | 'receiptAlerts' | 'receipts'> {
+export function useData(): AppData & Pick<DataResponse, 'push' | 'parroConfigured' | 'readConfigured' | 'agendaFeeds' | 'receiptAlerts' | 'receipts' | 'inbox'> {
   const { data } = useStore();
   return (
     data ?? {

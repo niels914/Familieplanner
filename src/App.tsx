@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { groupShared, type SharedItem } from '../shared/gedeeld';
 import type { CalendarEvent } from '../shared/types';
 import { api, setUnauthorizedHandler } from './lib/api';
 import { clearCache } from './lib/cache';
@@ -15,6 +16,7 @@ import { PickupView } from './views/PickupView';
 import { BonnetjesView } from './views/BonnetjesView';
 import { SettingsView } from './views/SettingsView';
 import { NewSheet } from './components/NewSheet';
+import { ReadSheet } from './components/ReadSheet';
 import { EventForm } from './components/EventForm';
 import { TaskForm } from './components/TaskForm';
 import { SignalSheet } from './components/SignalSheet';
@@ -64,7 +66,7 @@ export default function App() {
 function Shell({ onLogout }: { onLogout: () => void }) {
   const { loading, error, notice, noticeUndo, setNotice, seriesOpen, setSeriesOpen, offline, syncedAt, reload } =
     useStore();
-  const { tasks } = useData();
+  const { tasks, inbox, readConfigured } = useData();
   const regel = useRegel();
 
   const [view, setView] = useState<View>('vandaag');
@@ -74,6 +76,9 @@ function Shell({ onLogout }: { onLogout: () => void }) {
   const [taskId, setTaskId] = useState<string | null>(null);
   const [editing, setEditing] = useState<CalendarEvent | null>(null);
   const [receiptId, setReceiptId] = useState<string | null>(null);
+  const [shared, setShared] = useState<SharedItem[] | null>(null);
+  /** Via de melding geopend: wacht op de verse stand en open dan het nieuwste. */
+  const [openNewest, setOpenNewest] = useState(false);
 
   // Een melding kan een datum meegeven: /?date=2026-09-03
   useEffect(() => {
@@ -87,8 +92,18 @@ function Shell({ onLogout }: { onLogout: () => void }) {
       // De melding over een garantie opent het scherm met bonnetjes.
       setView('bonnetjes');
       window.history.replaceState({}, '', window.location.pathname);
+    } else if (params.get('view') === 'gedeeld') {
+      window.history.replaceState({}, '', window.location.pathname);
+      void reload().then(() => setOpenNewest(true));
     }
-  }, []);
+  }, [reload]);
+
+  useEffect(() => {
+    if (!openNewest) return;
+    setOpenNewest(false);
+    const newest = groupShared(inbox ?? [])[0];
+    if (newest && readConfigured) setShared(newest);
+  }, [openNewest, inbox, readConfigured]);
 
   useEffect(() => {
     if (!notice) return;
@@ -116,6 +131,7 @@ function Shell({ onLogout }: { onLogout: () => void }) {
       openSignal: setSignalKey,
       openTask: setTaskId,
       openEvent: setEditing,
+      openShared: setShared,
       openReceipt: (id) => {
         setReceiptId(id);
         setView('bonnetjes');
@@ -266,6 +282,7 @@ function Shell({ onLogout }: { onLogout: () => void }) {
             onClose={() => setNewSheet(null)}
           />
         )}
+        {shared && <ReadSheet key={shared[0].id} shared={shared} onClose={() => setShared(null)} />}
         {signalKey && <SignalSheet signalKey={signalKey} onClose={() => setSignalKey(null)} />}
         {openTask && <TaskForm task={openTask} onClose={() => setTaskId(null)} />}
         {editing && <EventForm initial={editing} date={editing.date} onClose={() => setEditing(null)} />}

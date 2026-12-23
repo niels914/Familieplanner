@@ -77,9 +77,10 @@ moet de gezinsplanning weten voordat het een verrassing wordt.
 Gebouwd: foto's (hoogstens drie) of geplakte tekst naar voorstellen voor afspraken (ook een
 wekelijkse reeks), taken en bonnetjes. Zie `shared/lezen.ts` en `netlify/lib/lezen.ts`.
 
-- *Pdf's uitlezen* (kaartjes en facturen komen vaak als pdf). Nu: maak er een schermafbeelding van.
-- *Delen naar de planner vanuit de iPhone* (deelmenu of Opdrachten) in plaats van eerst een
-  schermafbeelding kiezen.
+- *Pdf's uitlezen* en *delen vanaf de iPhone*: gebouwd, zie `shared/gedeeld.ts` en
+  `netlify/lib/gedeeld.ts`. Nog te doen: op een echte iPhone controleren of de stappen bij
+  Instellingen kloppen met de knopnamen in Opdrachten. Werkt de Opdracht eenmaal, dan kun je
+  hem als iCloud-link delen, zodat een tweede telefoon alleen nog de eigen sleutel hoeft in te vullen.
 - *Doorsturen van mail naar een eigen adres*: bewust niet gekozen; het plakveld en de foto dekken het.
 - *Time-out*: een uitleesverzoek mag bij Netlify niet te lang duren. Gebeurt het toch, zet dan
   `ANTHROPIC_MODEL` op een snellere modelnaam (zie README).

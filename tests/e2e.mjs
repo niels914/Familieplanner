@@ -61,7 +61,13 @@ const ok = (wat, voorwaarde, extra = '') => {
 };
 const kop = (naam) => console.log(`\n— ${naam}`);
 /** Een groep controles. Gaat er binnenin iets mis, dan melden we dat leesbaar en lopen de andere groepen door. */
+let nummer = 0;
 async function sectie(naam, werk) {
+  // E2E_ONLY="Delen" draait alleen de groepen met dat woord in de naam; E2E_DEEL="1/3" één op de drie,
+  // zodat je de test in delen naast elkaar kunt draaien (elk met een eigen E2E_PORT).
+  if (process.env.E2E_ONLY && !naam.includes(process.env.E2E_ONLY)) return;
+  const [deel, van] = (process.env.E2E_DEEL ?? '1/1').split('/').map(Number);
+  if (nummer++ % van !== deel - 1) return;
   kop(naam);
   try {
     await werk();
@@ -792,6 +798,70 @@ await sectie('Uitlezen uit foto of tekst', async () => {
   await p.waitForSelector('.bon__problem');
   ok('een fout bij de dienst wordt gemeld', (await p.locator('.bon__problem').innerText()).includes('De uitleesdienst gaf een fout (500).'));
   ok('en je kunt het opnieuw proberen', await p.getByRole('button', { name: 'Lees uit' }).isEnabled());
+  await context.close();
+});
+
+await sectie('Delen vanaf de iPhone', async () => {
+  const { context, page: p } = await toestel();
+  await open(p);
+
+  // Instellen: de sleutel is één keer te zien.
+  await p.getByRole('button', { name: /Gezin/ }).first().tap();
+  await p.getByRole('button', { name: /Instellingen/ }).first().tap();
+  await p.getByRole('button', { name: 'Instellen op deze telefoon' }).tap();
+  await p.waitForSelector('#delen .steps');
+  const [adres, , kop] = await p.locator('#delen .steps code').allInnerTexts();
+  ok('het adres en de sleutel staan in de stappen', adres === `${B}/api/share` && /^Bearer fp_/.test(kop), `${adres} ${kop}`);
+  ok('de stappen passen op het scherm', await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  await p.getByRole('button', { name: 'Klaar met instellen' }).tap();
+  ok('daarna is de sleutel weg', (await p.locator('#delen .steps').count()) === 0);
+  ok('de sleutel zit niet in de gegevens', !JSON.stringify(await data(p)).includes(kop.slice(7)));
+
+  // De Opdracht: geen cookie, alleen de sleutel.
+  const deel = async (body, headers = {}) => {
+    const r = await fetch(`${B}/api/share`, { method: 'POST', body, headers: { authorization: kop, ...headers } });
+    return [r.status, await r.text()];
+  };
+  ok('een verkeerde sleutel wordt geweigerd', (await deel('x', { authorization: 'Bearer fp_nietdejuistesleutel1234567890' }))[0] === 401);
+  ok('de sleutel geeft geen toegang tot de gegevens', (await fetch(`${B}/api/data`, { headers: { authorization: kop } })).status === 401);
+  ok('een filmpje wordt geweigerd', (await deel(Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypmp42'), Buffer.alloc(9)])))[0] === 415);
+  ok('de verkeerde hoofdtekst geeft uitleg', (await deel('{}', { 'content-type': 'application/json' }))[1].includes('Bestand'));
+  const [status, tekst] = await deel(pngBuffer(900, 1200), { 'content-type': 'image/png' });
+  ok('een schermafbeelding komt binnen', status === 200 && tekst === 'Staat klaar in de Familieplanner.', tekst);
+  await deel(Buffer.from('%PDF-1.7 kaartjes'), { 'content-type': 'application/pdf' });
+
+  // Via de melding: het gedeelde opent meteen, met foto en pdf bij elkaar.
+  await p.goto(`${B}/?view=gedeeld`);
+  await p.waitForSelector('.modal .filetile img');
+  ok('de melding opent Uitlezen met de foto en de pdf', (await p.locator('.modal .filetile__open').count()) === 2 && (await p.locator('.modal .filetile__pdf').count()) === 1);
+  await p.locator('.modal').getByRole('button', { name: /Sluiten/ }).first().tap();
+  await rust(p);
+  ok('sluiten laat het op Vandaag staan', (await p.locator('.sharedrow').innerText()).includes('Een foto en een pdf gedeeld'));
+  await p.locator('.sharedrow__open').tap();
+  await p.waitForSelector('.modal .filetile img');
+  await p.getByRole('button', { name: 'Lees uit' }).tap();
+  await p.waitForSelector('.lees__card');
+  ok('uitlezen werkt met wat er gedeeld is', (await p.locator('.lees__card').innerText()).includes('Wasmachine'));
+  await p.getByRole('button', { name: 'Klaar', exact: true }).tap();
+  ok('"Klaar" haalt het weg', await tot(p, (d) => d.inbox.length === 0));
+  await ongedaan(p);
+  ok('niets bewaard? dan kun je het terugzetten', await tot(p, (d) => d.inbox.length === 2));
+
+  // Weghalen vanaf Vandaag.
+  await p.locator('.sharedrow__no').tap();
+  ok('weghalen kan ook zonder uitlezen', await tot(p, (d) => d.inbox.length === 0));
+
+  // Tekst.
+  await deel('Mail van het zwembad: zwemles op dinsdag', { 'content-type': 'text/plain' });
+  await open(p);
+  await p.locator('.sharedrow__open').tap();
+  ok('gedeelde tekst staat er al in', (await p.locator('#lees-tekst').inputValue()).includes('zwemles op dinsdag'));
+
+  // Intrekken: daarna komt er niets meer binnen.
+  const { keys } = await (await p.request.get(`${B}/api/share-keys`)).json();
+  ok('de lijst met telefoons geeft geen sleutel of hash', keys.length === 1 && Object.keys(keys[0]).join() === 'id,label,createdAt');
+  await p.request.delete(`${B}/api/share-keys/${keys[0].id}`);
+  ok('na intrekken werkt de sleutel niet meer', (await deel('hallo'))[0] === 401);
   await context.close();
 });
 

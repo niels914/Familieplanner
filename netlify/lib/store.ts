@@ -20,6 +20,8 @@ import type {
   ShoppingItem,
   Task,
 } from '../../shared/types';
+import type { SharedItem } from '../../shared/gedeeld';
+import type { ShareKey } from './gedeeld';
 import { createKv } from './kv';
 import { supabaseBackend, type SupabaseLike } from './supabase-backend';
 import { serviceClient } from './supabase-client';
@@ -35,7 +37,9 @@ export type Collection =
   | 'tasks'
   | 'decisions'
   | 'receipts'
-  | 'pushSubs';
+  | 'pushSubs'
+  | 'inbox'
+  | 'shareKeys';
 
 export const DEFAULT_SETTINGS: Settings = { reminderHour: 19 };
 
@@ -51,6 +55,8 @@ const EMPTY: Record<Collection, unknown> = {
   decisions: {} as Decisions,
   receipts: [] as Receipt[],
   pushSubs: [] as PushSubscriptionRecord[],
+  inbox: [] as SharedItem[],
+  shareKeys: [] as ShareKey[],
 };
 
 function maakClient(): SupabaseLike {

@@ -5,6 +5,7 @@
  */
 
 import { createContext, useContext } from 'react';
+import type { SharedItem } from '../../shared/gedeeld';
 import type { CalendarEvent } from '../../shared/types';
 
 export type View =
@@ -35,6 +36,8 @@ export interface Nav {
   openTask: (id: string) => void;
   /** Opent een agenda-item om te bekijken of aan te passen. */
   openEvent: (event: CalendarEvent) => void;
+  /** Opent Uitlezen met wat er vanaf een telefoon is gedeeld. */
+  openShared: (items: SharedItem[]) => void;
   /** Gaat naar Bonnetjes en opent dat bonnetje. */
   openReceipt: (id: string) => void;
   /** Welk bonnetje er geopend moet worden zodra het scherm Bonnetjes er is. */

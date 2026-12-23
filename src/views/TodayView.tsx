@@ -22,6 +22,7 @@ import { Timeline } from '../components/Timeline';
 import { DayFacts } from '../components/DayFacts';
 import { Icon } from '../components/Icon';
 import { PushPrompt } from '../components/PushPrompt';
+import { SharedRows } from '../components/SharedRows';
 import { EmptyState } from '../components/EmptyState';
 import { PageHead } from '../components/PageHead';
 import { AllDone, PrepList } from '../components/PrepList';
@@ -113,6 +114,7 @@ export function TodayView() {
     return (
       <div className="page">
         <PushPrompt />
+        <SharedRows />
         <PageHead
           kicker={GREETING.ochtend}
           title={formatLong(today)}
@@ -163,6 +165,7 @@ export function TodayView() {
     return (
       <div className="page">
         <PushPrompt />
+        <SharedRows />
         <PageHead
           kicker={GREETING.middag}
           title={formatLong(today)}
@@ -219,6 +222,7 @@ export function TodayView() {
   return (
     <div className="page">
       <PushPrompt />
+      <SharedRows />
       <PageHead
         kicker={`${GREETING.avond} · morgen`}
         title={formatLong(tomorrow)}

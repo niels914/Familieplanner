@@ -56,12 +56,19 @@ const bestanden = [
   { path: `${ID}/${FID}.t.jpg`, createdAt: dagen(200) },
   { path: `${ID}/b1b2c3d4-e5f6-4789-a0b1-c2d3e4f5a6b7.pdf`, createdAt: dagen(200) },
 ];
-check('wat bij een bonnetje hoort blijft, ook al is het oud', orphanPaths(bestanden, [bon], nu), []);
-check('een bestand dat niet meer in het bonnetje staat, gaat na 30 dagen', orphanPaths([...bestanden, { path: `${ID}/c1b2c3d4-e5f6-4789-a0b1-c2d3e4f5a6b7.jpg`, createdAt: dagen(40) }], [bon], nu), [`${ID}/c1b2c3d4-e5f6-4789-a0b1-c2d3e4f5a6b7.jpg`]);
-check('maar niet eerder: 29 dagen is te vers', orphanPaths([{ path: `${ID}/c1b2c3d4-e5f6-4789-a0b1-c2d3e4f5a6b7.jpg`, createdAt: dagen(29) }], [bon], nu), []);
-check('een verwijderd bonnetje: de bestanden blijven 30 dagen voor ongedaan maken', orphanPaths(bestanden.map((f) => ({ ...f, createdAt: dagen(10) })), [], nu), []);
-check('en gaan daarna weg', orphanPaths(bestanden.map((f) => ({ ...f, createdAt: dagen(31) })), [], nu).length, 3);
-check('een miniatuur van een foto zonder miniatuur-vlag is onbekend en gaat weg', orphanPaths([{ path: `${ID}/b1b2c3d4-e5f6-4789-a0b1-c2d3e4f5a6b7.t.jpg`, createdAt: dagen(60) }], [bon], nu).length, 1);
-check('een upload van gisteren voor een bonnetje dat nog niet bestaat blijft', orphanPaths([{ path: `nieuwid-0000/x.jpg`, createdAt: dagen(1) }], [bon], nu), []);
+check('wat bij een bonnetje hoort blijft, ook al is het oud', orphanPaths(bestanden, [bon], [], nu), []);
+check('een bestand dat niet meer in het bonnetje staat, gaat na 30 dagen', orphanPaths([...bestanden, { path: `${ID}/c1b2c3d4-e5f6-4789-a0b1-c2d3e4f5a6b7.jpg`, createdAt: dagen(40) }], [bon], [], nu), [`${ID}/c1b2c3d4-e5f6-4789-a0b1-c2d3e4f5a6b7.jpg`]);
+check('maar niet eerder: 29 dagen is te vers', orphanPaths([{ path: `${ID}/c1b2c3d4-e5f6-4789-a0b1-c2d3e4f5a6b7.jpg`, createdAt: dagen(29) }], [bon], [], nu), []);
+check('een verwijderd bonnetje: de bestanden blijven 30 dagen voor ongedaan maken', orphanPaths(bestanden.map((f) => ({ ...f, createdAt: dagen(10) })), [], [], nu), []);
+check('en gaan daarna weg', orphanPaths(bestanden.map((f) => ({ ...f, createdAt: dagen(31) })), [], [], nu).length, 3);
+check('een miniatuur van een foto zonder miniatuur-vlag is onbekend en gaat weg', orphanPaths([{ path: `${ID}/b1b2c3d4-e5f6-4789-a0b1-c2d3e4f5a6b7.t.jpg`, createdAt: dagen(60) }], [bon], [], nu).length, 1);
+check('een upload van gisteren voor een bonnetje dat nog niet bestaat blijft', orphanPaths([{ path: `nieuwid-0000/x.jpg`, createdAt: dagen(1) }], [bon], [], nu), []);
+
+const gedeeld = `gedeeld/${FID}.png`;
+const wacht = { id: FID, kind: 'image' as const, ext: 'png' as const, createdAt: dagen(3) };
+check('gedeeld en nog niet uitgelezen blijft', orphanPaths([{ path: gedeeld, createdAt: dagen(3) }], [], [wacht], nu), []);
+check('gedeeld en uitgelezen gaat na een dag weg', orphanPaths([{ path: gedeeld, createdAt: dagen(2) }], [], [], nu), [gedeeld]);
+check('maar niet dezelfde dag, voor ongedaan maken', orphanPaths([{ path: gedeeld, createdAt: dagen(0.5) }], [], [], nu), []);
+check('via de route van bonnetjes kom je niet bij gedeelde bestanden', receiptFilePath('gedeeld', `${FID}.jpg`), null);
 
 report('bonnetjebestanden');

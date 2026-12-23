@@ -3,6 +3,7 @@ import { werkSettings, type WerkSettings } from '../../shared/werkagenda';
 import { useEffect, useState } from 'react';
 import type { ChildId } from '../../shared/types';
 import { CHILDREN, PERSON_LABEL } from '../../shared/types';
+import { ShareCard } from '../components/ShareCard';
 import { TimeField } from '../components/TimeField';
 import { useData, useStore } from '../lib/store';
 import { api } from '../lib/api';
@@ -180,8 +181,8 @@ export function SettingsView({ onLogout }: { onLogout: () => void }) {
           <strong>Uitlezen uit foto of tekst</strong>
           {readConfigured ? (
             <p className="small muted">
-              Staat aan. Bij Nieuw kies je <em>Uitlezen uit foto of tekst</em>. Alleen wat je daar kiest of plakt gaat naar
-              Anthropic (Claude), en de planner bewaart het niet. Hoogstens 40 keer per dag.
+              Staat aan. Bij Nieuw kies je <em>Uitlezen uit foto of tekst</em>. Een foto,
+              een pdf of geplakte tekst kan. Alleen wat je daar kiest gaat naar Anthropic (Claude), en de planner bewaart het niet. Hoogstens 40 keer per dag.
             </p>
           ) : (
             <div className="banner">
@@ -189,6 +190,8 @@ export function SettingsView({ onLogout }: { onLogout: () => void }) {
             </div>
           )}
         </div>
+
+        {readConfigured && <ShareCard deviceLabel={deviceLabel()} />}
 
         {/* -------------------------------------------------------- parro */}
         <div className="card card--pad stack stack--sm">

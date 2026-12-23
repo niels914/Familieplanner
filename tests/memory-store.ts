@@ -28,7 +28,9 @@ export type Collection =
   | 'tasks'
   | 'decisions'
   | 'receipts'
-  | 'pushSubs';
+  | 'pushSubs'
+  | 'inbox'
+  | 'shareKeys';
 
 export const DEFAULT_SETTINGS: Settings = { reminderHour: 19 };
 
@@ -44,6 +46,8 @@ const LEEG: Record<Collection, unknown> = {
   decisions: {},
   receipts: [],
   pushSubs: [],
+  inbox: [],
+  shareKeys: [],
 };
 
 const opslag = new Map<Collection, unknown>();

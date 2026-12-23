@@ -109,7 +109,7 @@ De grootste winst voor de kleinste ingreep, en er is geen ontwerpbeslissing voor
 - **Laatste stand bewaren op het toestel** en die direct tonen bij openen, daarna op de
   achtergrond verversen. "Bijgewerkt 2 minuten geleden" waar het ertoe doet.
 - **Eén verzoek bij het opstarten** in plaats van twee: geen aparte inlogcontrole.
-- **Niet bij elke terugkeer alles ophalen.** Pas na een minuut, en alleen wat veranderd is.
+- **Niet bij elke terugkeer alles ophalen.** Pas na twintig seconden, en alleen wat veranderd is.
 - **Lezen zonder verbinding.** Schrijven zonder verbinding geeft een heldere melding. Een
   wachtrij die later verzendt is mogelijk, maar complex; apart besluit.
 - **Meetscript in de repo**, zodat deze cijfers na elke wijziging opnieuw te meten zijn.
@@ -311,7 +311,7 @@ Wat er veranderd is:
 - Wijzigingen staan er direct (agenda-items, taken, boodschappen, contacten, menu, instellingen,
   breng en haal). Mislukt het opslaan, dan zet de app de oude stand terug en meldt het. Reeksen
   aanmaken en reeksen wijzigen wachten nog op de server, want die rekenen de data daar uit.
-- Terugkomen in de app ververst pas na een minuut, en dan met een ETag: is er niets veranderd dan
+- Terugkomen in de app ververst pas na twintig seconden, en dan met een ETag: is er niets veranderd dan
   antwoordt de server met een lege 304. De server leest de gegevens wel nog steeds uit de
   database om dat te kunnen vaststellen; de winst zit in het verkeer naar de telefoon.
 - Zonder verbinding kun je lezen, met een balk die zegt van wanneer de stand is. Schrijven kan niet

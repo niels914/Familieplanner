@@ -121,7 +121,12 @@ check('tekst is genoeg', fout(() => checkInput({ text: 'Zwemles' })), null);
 check('een jpg is genoeg', fout(() => checkInput({ images: [jpeg] })), null);
 check('een png wordt geweigerd', fout(() => checkInput({ images: [Buffer.from([0x89, 0x50, 0x4e, 0x47]).toString('base64')] })), 'Alleen jpg-foto’s kunnen uitgelezen worden.');
 check('geen base64', fout(() => checkInput({ images: ['data:image/jpeg;base64,xx'] })), 'Een van de foto’s kon niet gelezen worden.');
-check('te veel foto’s', fout(() => checkInput({ images: [jpeg, jpeg, jpeg, jpeg] })), 'Hoogstens 3 foto’s tegelijk.');
+check('te veel foto’s', fout(() => checkInput({ images: [jpeg, jpeg, jpeg, jpeg] })), 'Hoogstens 3 foto’s of pdf’s tegelijk.');
+const pdf = Buffer.from('%PDF-1.7 kaartjes').toString('base64');
+check('een pdf is genoeg', checkInput({ pdfs: [pdf] }).pdfs.length, 1);
+check('een foto die zich als pdf voordoet', fout(() => checkInput({ pdfs: [jpeg] })), 'De pdf kon niet gelezen worden.');
+check('foto’s en pdf’s tellen samen', fout(() => checkInput({ images: [jpeg, jpeg], pdfs: [pdf, pdf] })), 'Hoogstens 3 foto’s of pdf’s tegelijk.');
+check('een te grote pdf', fout(() => checkInput({ pdfs: [Buffer.concat([Buffer.from('%PDF'), Buffer.alloc(4 * 1024 * 1024)]).toString('base64')] })), 'Samen is dit te groot (hoogstens 4 MB). Haal er een weg.');
 const groot = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(4 * 1024 * 1024)]).toString('base64');
 check('een te grote foto', fout(() => checkInput({ images: [groot] })), 'Een foto is te groot.');
 check('tekst wordt afgekapt', checkInput({ text: 'a'.repeat(50000) }).text.length, 20000);
@@ -157,6 +162,9 @@ check('het gereedschap wordt afgedwongen', gezien!.body.tool_choice, { type: 'to
 check('afbeelding en tekst gaan mee', gezien!.body.messages[0].content.map((b: { type: string }) => b.type), ['image', 'text']);
 check('de afbeelding is een jpeg', gezien!.body.messages[0].content[0].source.media_type, 'image/jpeg');
 check('de tekst gaat mee', String(gezien!.body.messages[0].content[1].text).includes('Zwemles elke dinsdag'), true);
+
+await readWithModel({ pdfs: [pdf] }, vandaag, dienst(200, { content: [{ type: 'tool_use', name: 'voorstellen', input: {} }] }));
+check('een pdf gaat mee als document', gezien!.body.messages[0].content.map((b: { type: string; source?: { media_type: string } }) => [b.type, b.source?.media_type]), [['document', 'application/pdf'], ['text', undefined]]);
 
 process.env.ANTHROPIC_MODEL = 'claude-haiku-4-5-20251001';
 await readWithModel({ text: 'x' }, vandaag, dienst(200, { content: [{ type: 'tool_use', name: 'voorstellen', input: {} }] }));

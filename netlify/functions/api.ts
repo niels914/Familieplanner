@@ -17,6 +17,7 @@ import type {
   SeriesSharedField,
 } from '../../shared/types';
 import { SERIES_SHARED_FIELDS, type PersonId } from '../../shared/types';
+import { SHARED_TYPES, describeShared, freshShared, type SharedExt, type SharedItem, type ShareKeyInfo } from '../../shared/gedeeld';
 import { cleanOthers } from '../../shared/people';
 import { seriesDates } from '../../shared/series';
 import { addDays, todayInNl } from '../../shared/dates';
@@ -38,6 +39,18 @@ import { alertsFor } from '../../shared/warranty';
 import { bumpOften, type Often } from '../../shared/shopping';
 import { configuredFeeds, runAgendaSync } from '../lib/agenda';
 import { getFile, putFile } from '../lib/files';
+import {
+  MAX_KEYS,
+  MAX_SHARE_BYTES,
+  MAX_SHARE_PDF_BYTES,
+  MAX_WAITING,
+  findShareKey,
+  hashShareKey,
+  newShareKey,
+  recognise,
+  sharedPath,
+  type ShareKey,
+} from '../lib/gedeeld';
 import { MAX_FILE_BYTES, contentTypeFor, looksLikeFile, receiptFilePath } from '../lib/receipt-files';
 import { syncParro } from '../lib/parro';
 import { ReadError, countUse, readConfigured, readWithModel, type ReadInput } from '../lib/lezen';
@@ -71,6 +84,9 @@ export default async function handler(req: Request): Promise<Response> {
     if (resource === 'logout' && req.method === 'POST') {
       return withClearedCookie(json({ ok: true }));
     }
+
+    // Delen vanaf de iPhone: geen sessie, maar een eigen sleutel per telefoon.
+    if (resource === 'share') return await handleShare(req);
 
     // --- Alles hieronder vereist een sessie ------------------------------
     const denied = requireSession(req);
@@ -121,6 +137,12 @@ export default async function handler(req: Request): Promise<Response> {
       case 'read':
         return await handleRead(req);
 
+      case 'inbox':
+        return await handleInbox(req, id);
+
+      case 'share-keys':
+        return await handleShareKeys(req, id);
+
       case 'parro':
         if (req.method !== 'POST') return error('Alleen POST.', 405);
         return json(await runParroSync());
@@ -155,6 +177,7 @@ async function handleData(req: Request): Promise<Response> {
     // Alleen wat aandacht vraagt; de bonnetjes zelf worden pas opgehaald op hun eigen scherm.
     receiptAlerts: alertsFor(await read<Receipt[]>('receipts'), todayInNl()),
     agendaFeeds: configuredFeeds().map((f) => ({ id: f.id, label: f.label })),
+    inbox: freshShared(await read<SharedItem[]>('inbox'), nowIso()),
   });
   const etag = `"${createHash('sha1').update(body).digest('base64url')}"`;
   // 'no-cache' bewaart het antwoord wel, maar vraagt eerst of het nog klopt.
@@ -171,7 +194,7 @@ async function handleData(req: Request): Promise<Response> {
 // -------------------------------------------------------------- ongedaan maken
 
 /** Waar een verwijdering ongedaan gemaakt kan worden. */
-const RESTORABLE = ['events', 'tasks', 'contacts', 'shopping', 'pickupOverrides', 'receipts'] as const;
+const RESTORABLE = ['events', 'tasks', 'contacts', 'shopping', 'pickupOverrides', 'receipts', 'inbox'] as const;
 type Restorable = (typeof RESTORABLE)[number];
 
 /**
@@ -204,7 +227,7 @@ async function handleRestore(req: Request): Promise<Response> {
  * Een foto of tekst laten uitlezen tot voorstellen. Er wordt niets bewaard behalve een
  * teller per dag, als rem op de kosten. De voorstellen worden pas iets als iemand ze
  * in de app overneemt.
- *   POST /read   { text?: string, images?: string[] }  (jpeg als base64)
+ *   POST /read   { text?: string, images?: string[], pdfs?: string[] }  (jpeg en pdf als base64)
  */
 async function handleRead(req: Request): Promise<Response> {
   if (req.method !== 'POST') return error('Alleen POST.', 405);
@@ -226,6 +249,108 @@ async function handleRead(req: Request): Promise<Response> {
     if (err instanceof ReadError) return error(err.message, err.status);
     throw err;
   }
+}
+
+// ------------------------------------------------- delen vanaf de iPhone
+
+/** De Opdracht toont het antwoord als melding, dus gewone tekst in plaats van json. */
+const say = (text: string, status = 200) =>
+  new Response(text, { status, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
+
+/**
+ * Iets klaarzetten om uit te lezen. De inhoud zelf is de body: een foto, een pdf of tekst.
+ *   POST /share   met `Authorization: Bearer <deelsleutel>`
+ */
+async function handleShare(req: Request): Promise<Response> {
+  if (req.method !== 'POST') return say('Zet in de Opdracht de methode op POST.', 405);
+  const key = findShareKey(req.headers.get('authorization'), await read<ShareKey[]>('shareKeys'));
+  if (!key) {
+    // Kleine vertraging tegen het aframmelen van sleutels.
+    await new Promise((r) => setTimeout(r, 600));
+    return say('Niet gelukt: de deelsleutel klopt niet. Maak in de planner bij Instellingen een nieuwe.', 401);
+  }
+  if (!readConfigured()) return say('Niet gelukt: Uitlezen staat nog niet aan in de planner.', 503);
+  if (/^(multipart\/|application\/(json|x-www-form))/i.test(req.headers.get('content-type') ?? '')) {
+    return say('Niet gelukt: kies in de Opdracht bij de hoofdtekst van het verzoek voor Bestand.', 415);
+  }
+
+  const tooBig = 'Niet gelukt: dit bestand is te groot (hoogstens 4 MB). Maak er een schermafbeelding van.';
+  if (Number(req.headers.get('content-length') ?? 0) > MAX_SHARE_BYTES) return say(tooBig, 413);
+  const bytes = new Uint8Array(await req.arrayBuffer());
+  if (bytes.length === 0) return say('Niet gelukt: er kwam niets binnen.', 400);
+  const got = recognise(bytes);
+  if (!got) return say('Niet gelukt: alleen foto’s, pdf’s en gewone tekst kunnen gedeeld worden.', 415);
+  if (bytes.length > (got.kind === 'pdf' ? MAX_SHARE_PDF_BYTES : MAX_SHARE_BYTES)) return say(tooBig, 413);
+
+  const now = nowIso();
+  const waiting = freshShared(await read<SharedItem[]>('inbox'), now);
+  if (waiting.length >= MAX_WAITING) return say('Niet gelukt: er staat al te veel klaar. Lees eerst iets uit of haal het weg.', 429);
+
+  const item: SharedItem = { id: newId(), createdAt: now, ...got };
+  if (got.kind !== 'text') await putFile(sharedPath(item.id, got.ext)!, bytes, SHARED_TYPES[got.ext]);
+  await update<SharedItem[]>('inbox', (list) => (list.some((i) => i.id === item.id) ? list : [...list, item]));
+
+  // Alleen naar de telefoon die deelde, en bij een paar foto's achter elkaar maar één keer.
+  const justBefore = waiting.some((i) => Date.parse(now) - Date.parse(i.createdAt) < 60_000);
+  if (key.endpoint && !justBefore) {
+    await sendToAll(
+      { title: 'Klaar om uit te lezen', body: `${describeShared([item])} gedeeld. Tik om te openen.`, url: '/?view=gedeeld', tag: 'gedeeld' },
+      key.endpoint,
+    ).catch(() => {});
+  }
+  return say('Staat klaar in de Familieplanner.');
+}
+
+/**
+ * Wat er klaarstaat om uit te lezen.
+ *   GET    /inbox/:id   het bestand zelf
+ *   DELETE /inbox/:id   uitgelezen of niet nodig; het bestand wordt later door de opruimronde gewist
+ */
+async function handleInbox(req: Request, id?: string): Promise<Response> {
+  if (id && req.method === 'GET') {
+    const item = (await read<SharedItem[]>('inbox')).find((i) => i.id === id);
+    const path = item?.ext && sharedPath(item.id, item.ext);
+    const file = path ? await getFile(path) : null;
+    if (!file) return error('Dit bestand is er niet meer.', 404);
+    return new Response(file.bytes as unknown as BodyInit, {
+      headers: {
+        'content-type': SHARED_TYPES[item!.ext as SharedExt],
+        'cache-control': 'private, no-store',
+        'x-content-type-options': 'nosniff',
+      },
+    });
+  }
+  if (id && req.method === 'DELETE') {
+    return json({ inbox: await update<SharedItem[]>('inbox', (list) => list.filter((i) => i.id !== id)) });
+  }
+  return error('Methode niet ondersteund.', 405);
+}
+
+/** Welke telefoons mogen delen. De sleutel zelf gaat één keer mee, bij het aanmaken. */
+async function handleShareKeys(req: Request, id?: string): Promise<Response> {
+  const reply = (keys: ShareKey[], key?: string) =>
+    json({ keys: keys.map((k): ShareKeyInfo => ({ id: k.id, label: k.label, createdAt: k.createdAt })), key });
+
+  if (req.method === 'GET') return reply(await read<ShareKey[]>('shareKeys'));
+
+  if (req.method === 'POST') {
+    const body = await readBody<{ label?: unknown; endpoint?: unknown }>(req);
+    const key = newShareKey();
+    const record: ShareKey = {
+      id: newId(),
+      hash: hashShareKey(key),
+      label: (typeof body.label === 'string' && body.label.trim().slice(0, 40)) || 'Toestel',
+      endpoint: typeof body.endpoint === 'string' ? body.endpoint : undefined,
+      createdAt: nowIso(),
+    };
+    if ((await read<ShareKey[]>('shareKeys')).length >= MAX_KEYS) return error('Er zijn al genoeg deelsleutels. Trek er eerst een in.');
+    return reply(await update<ShareKey[]>('shareKeys', (list) => [...list, record]), key);
+  }
+
+  if (id && req.method === 'DELETE') {
+    return reply(await update<ShareKey[]>('shareKeys', (list) => list.filter((k) => k.id !== id)));
+  }
+  return error('Methode niet ondersteund.', 405);
 }
 
 // -------------------------------------------------------------- bonnetjes

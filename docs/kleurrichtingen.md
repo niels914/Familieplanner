@@ -4,17 +4,12 @@
 > als enige letter, hoeken van 8 en 6 px). De andere vier blijven hieronder staan als
 > vastgelegde alternatieven.
 
-Vijf richtingen voor het kleurgebruik, de letters en de vorm van de app. De borden staan
-in `docs/moodboards/`; dit bestand bevat de exacte waarden, zodat een gekozen richting
-1-op-1 in `src/styles.css` kan.
+Vijf richtingen voor het kleurgebruik, de letters en de vorm van de app. Dit bestand bevat
+de exacte waarden, zodat een richting 1-op-1 in `src/styles.css` kan. (De borden met
+schermvoorbeelden zijn na de keuze uit de repo gehaald; ze staan nog in de git-geschiedenis.)
 
 De namen hieronder zijn precies de CSS-variabelen uit de app (`--bg`, `--primary`, enzovoort),
 dus een richting overnemen is die waarden en de twee lettertypes invullen.
-
-**Wat de borden laten zien, en wat niet.** De schermen op de borden zijn de echte app met
-alleen de kleuren, letters en hoeken van een richting erover. De indeling is dezelfde als nu.
-Wat uit het ontwerpplan nog komt (kinderen met avatar, gekleurde vlakken per kind, de
-nieuwe opbouw) zie je hier dus niet.
 
 **Leesbaarheid.** Elke kleur is afgeleid en zo nodig in helderheid bijgesteld tot elk paar
 dat de app gebruikt voldoet aan WCAG AA: minstens 4,5:1 voor tekst en 3:1 voor de gekleurde

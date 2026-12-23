@@ -235,8 +235,8 @@ Het kleurcontrast en de toegankelijkheidsmeting blijven meedraaien.
 
 ## 8. Fase B uitgewerkt: prototype en bevindingen
 
-Het aantikbare prototype staat in `docs/mockups/fase-b.html` (open het in een browser) met
-beelden in dezelfde map. Het bouwt op de echte stijl en de echte invoerparser.
+Het aantikbare prototype (bouwend op de echte stijl en de echte invoerparser) is na de bouw
+uit de repo gehaald; het staat nog in de git-geschiedenis.
 
 **Gekozen structuur:** vijf knoppen in de balk. Vier schermen (Vandaag, Agenda, Regelen,
 Mensen) en in het midden een grotere Nieuw-knop. Oppas zit in Mensen (Contacten | Oppas).

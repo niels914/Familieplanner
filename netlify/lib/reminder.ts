@@ -54,11 +54,14 @@ export interface ExtraRegels {
   feestdag?: string;
   /** Regels over verjaardagen waar je binnenkort een cadeau voor wilt hebben. */
   cadeauRegels?: string[];
+  /** Een reis die morgen vertrekt en nog niet helemaal ingepakt is. */
+  reis?: { id: string; regels: string[] };
 }
 
 /**
  * Geeft null als er niets te melden is. `garantieRegels` zijn de losse regels over garanties en
- * retourtermijnen die bijna aflopen; `extra` bevat een feestdag van morgen en de cadeau-regels.
+ * retourtermijnen die bijna aflopen; `extra` bevat een feestdag van morgen, de cadeau-regels en een
+ * reis die morgen vertrekt en nog niet ingepakt is (de melding opent dan de paklijst).
  * Die komen onder de agenda van morgen, of staan er alleen als morgen niets gepland is.
  */
 export function bouwHerinnering(
@@ -77,8 +80,19 @@ export function bouwHerinnering(
   const cadeau = lijst('Cadeau regelen:', extra.cadeauRegels ?? []);
   const feest = extra.feestdag ? `Morgen is het ${extra.feestdag}.` : '';
 
+  const paklijst = extra.reis && extra.reis.regels.length > 0 ? extra.reis.regels.join('\n') : '';
+  const url = paklijst ? `/?trip=${extra.reis!.id}` : `/?date=${morgen}`;
+
   if (relevant.length === 0 && !feest) {
-    if (!garantie && !cadeau) return null;
+    if (!garantie && !cadeau && !paklijst) return null;
+    if (paklijst) {
+      return {
+        title: `Morgen — ${formatLong(morgen)}`,
+        body: [paklijst, garantie, cadeau].filter(Boolean).join('\n\n'),
+        url,
+        tag: `dag-${morgen}`,
+      };
+    }
     if (garantie && !cadeau) {
       return { title: 'Garantie en retour', body: garantie, url: '/?view=bonnetjes', tag: `garantie-${morgen}` };
     }
@@ -93,8 +107,8 @@ export function bouwHerinnering(
 
   return {
     title: `Morgen — ${formatLong(morgen)}`,
-    body: [feest, agenda, garantie, cadeau].filter(Boolean).join('\n\n'),
-    url: `/?date=${morgen}`,
+    body: [feest, agenda, paklijst, garantie, cadeau].filter(Boolean).join('\n\n'),
+    url,
     tag: `dag-${morgen}`,
   };
 }

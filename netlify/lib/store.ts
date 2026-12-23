@@ -11,6 +11,7 @@ import type {
   CalendarEvent,
   Contact,
   Meal,
+  PackItem,
   PickupOverride,
   PickupRule,
   PushSubscriptionRecord,
@@ -18,6 +19,7 @@ import type {
   Decisions,
   Settings,
   ShoppingItem,
+  Trip,
   Task,
 } from '../../shared/types';
 import type { SharedItem } from '../../shared/gedeeld';
@@ -33,6 +35,8 @@ export type Collection =
   | 'pickupOverrides'
   | 'shopping'
   | 'meals'
+  | 'packItems'
+  | 'trips'
   | 'settings'
   | 'tasks'
   | 'decisions'
@@ -50,6 +54,8 @@ const EMPTY: Record<Collection, unknown> = {
   pickupOverrides: [] as PickupOverride[],
   shopping: [] as ShoppingItem[],
   meals: [] as Meal[],
+  packItems: [] as PackItem[],
+  trips: [] as Trip[],
   settings: DEFAULT_SETTINGS,
   tasks: [] as Task[],
   decisions: {} as Decisions,
@@ -87,7 +93,7 @@ export const overwrite = <T>(collection: Collection, value: T): Promise<void> =>
 
 /** Alles in één keer, voor het openen van de app. */
 export async function readAll(): Promise<AppData> {
-  const [events, contacts, pickupRules, pickupOverrides, shopping, meals, settings, tasks, decisions] =
+  const [events, contacts, pickupRules, pickupOverrides, shopping, meals, packItems, trips, settings, tasks, decisions] =
     await Promise.all([
       read<CalendarEvent[]>('events'),
       read<Contact[]>('contacts'),
@@ -95,6 +101,8 @@ export async function readAll(): Promise<AppData> {
       read<PickupOverride[]>('pickupOverrides'),
       read<ShoppingItem[]>('shopping'),
       read<Meal[]>('meals'),
+      read<PackItem[]>('packItems'),
+      read<Trip[]>('trips'),
       read<Settings>('settings'),
       read<Task[]>('tasks'),
       read<Decisions>('decisions'),
@@ -106,6 +114,8 @@ export async function readAll(): Promise<AppData> {
     pickupOverrides,
     shopping,
     meals,
+    packItems,
+    trips,
     settings: { ...DEFAULT_SETTINGS, ...settings },
     tasks,
     decisions,

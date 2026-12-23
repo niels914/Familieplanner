@@ -9,12 +9,14 @@ import type {
   CalendarEvent,
   Contact,
   Meal,
+  PackItem,
   PickupOverride,
   PickupRule,
   Decisions,
   Settings,
   ShoppingItem,
   Task,
+  Trip,
 } from '../shared/types';
 
 export type Collection =
@@ -24,6 +26,8 @@ export type Collection =
   | 'pickupOverrides'
   | 'shopping'
   | 'meals'
+  | 'packItems'
+  | 'trips'
   | 'settings'
   | 'tasks'
   | 'decisions'
@@ -41,6 +45,8 @@ const LEEG: Record<Collection, unknown> = {
   pickupOverrides: [],
   shopping: [],
   meals: [],
+  packItems: [],
+  trips: [],
   settings: DEFAULT_SETTINGS,
   tasks: [],
   decisions: {},
@@ -78,6 +84,8 @@ export async function readAll(): Promise<AppData> {
     pickupOverrides: await read<PickupOverride[]>('pickupOverrides'),
     shopping: await read<ShoppingItem[]>('shopping'),
     meals: await read<Meal[]>('meals'),
+    packItems: await read<PackItem[]>('packItems'),
+    trips: await read<Trip[]>('trips'),
     settings: { ...DEFAULT_SETTINGS, ...(await read<Settings>('settings')) },
     tasks: await read<Task[]>('tasks'),
     decisions: await read<Decisions>('decisions'),

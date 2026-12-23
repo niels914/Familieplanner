@@ -72,6 +72,22 @@ check('met beide regels', alleen.body.split('\n').filter((r) => r.startsWith('�
 check('niets te melden en geen garantie: nog steeds geen melding', bouwHerinnering(events, '2026-10-14', []), null);
 check('zonder derde argument werkt het als altijd', bouwHerinnering(events, morgen)!.body.includes('Garantie'), false);
 
+// ------------------------------------------------------------- reis die morgen vertrekt
+const reis = { id: 'trip-1', regels: ['🧳 Kamperen zomer: nog 2 dingen in te pakken\n   tent, luchtbed'] };
+const metReis = bouwHerinnering(events, morgen, [], { reis })!;
+check('met agenda: de reis staat onder de agenda', metReis.body.indexOf('16:15 Matthijs') < metReis.body.indexOf('🧳 Kamperen zomer'), true);
+check('de melding opent de paklijst', metReis.url, '/?trip=trip-1');
+
+const alleenReis = bouwHerinnering(events, '2026-10-14', [], { reis })!;
+check('morgen leeg maar wel een reis: toch een melding', alleenReis.title, 'Morgen — woensdag 14 oktober');
+check('die noemt wat er nog mist', alleenReis.body.includes('tent, luchtbed'), true);
+check('en opent de paklijst', alleenReis.url, '/?trip=trip-1');
+
+const reisEnGarantie = bouwHerinnering(events, '2026-10-14', regels, { reis })!;
+check('reis en garantie samen in één melding', reisEnGarantie.body.includes('Garantie en retour:'), true);
+check('de reis staat bovenaan', reisEnGarantie.body.startsWith('🧳'), true);
+check('een reis zonder regels telt niet mee', bouwHerinnering(events, '2026-10-14', [], { reis: { id: 'x', regels: [] } }), null);
+
 // --- feestdagen en cadeaus
 const cadeau = ['Opa Henk wordt 76 op zaterdag 14 maart (over 3 weken). Idee: een boek.'];
 const geenAgenda = '2026-10-14';

@@ -1947,6 +1947,65 @@ input[type='time']::-webkit-datetime-edit { padding: 0; }
   cursor: pointer;
 }
 .bon__done { align-self: flex-start; }
+
+/* ------------------------------------------------------------- paklijst */
+.filters { display: flex; gap: 7px; flex-wrap: wrap; margin-bottom: 12px; }
+.filter {
+  padding: 6px 13px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+.filter[aria-pressed='true'] { background: var(--primary); border-color: var(--primary); color: var(--primary-ink); }
+
+.tile {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+}
+.tile:hover { background: var(--surface-2); }
+
+.progress {
+  height: 7px;
+  margin-top: 7px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.progress__bar {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--primary);
+  transition: width 0.25s ease;
+}
+
+.packhead { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.packhead__add { margin-left: auto; font-size: 1.1rem; min-width: 36px; }
+
+/* Een regel blijft op één lijn zolang het past; plek en labels lopen mee. */
+.packrow { padding: 4px 6px 4px 12px; }
+.packitem {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  cursor: pointer;
+  min-height: 40px;
+}
+.packitem input[type='checkbox'] { width: 22px; height: 22px; accent-color: var(--primary); flex-shrink: 0; }
+.packitem--button { border: 0; background: none; padding: 0; text-align: left; }
+.packitem__line { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+.packitem__qty { color: var(--primary); font-weight: 700; }
 .field__hint { font-weight: 500; opacity: 0.8; }
 
 /* ---------------------------------------------- suggesties uit een bericht */
